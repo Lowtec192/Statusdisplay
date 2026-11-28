@@ -44,9 +44,9 @@ jobs:
               source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
           libraries: |
             - name: ArduinoJson
-              version: 7.4.2
+              version: "7.4.2"
             - name: PubSubClient
-              version: 2.8
+              version: "2.8"
           sketch-paths: |
             - Statusdisplay
           enable-warnings-report: true
