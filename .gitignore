@@ -1,0 +1,12 @@
+# Host-Tests: geklonte Bibliotheken, Ausgaben und gebaute Testprogramme
+tests/libs/
+tests/logs/
+tests/test_asan
+tests/test[0-9]*
+!tests/test*.cpp
+# Arduino / Editor
+build/
+*.bin
+*.elf
+.vscode/
+.DS_Store

@@ -1,0 +1,27 @@
+// Hardware.h - Displaykette, Ausrichtung und Pins zur Laufzeit (Web-UI -> Flash).
+// config.h liefert nur die Werkseinstellung. So passt eine Firmware fuer alle Geraete im Verbund.
+#pragma once
+#include <Arduino.h>
+#include "Json.h"
+
+struct Hardware {
+  uint8_t modules;           // Anzahl 8x8-Matrizen (1..24)
+  int rotate;                // 0 / 90 / 180 / 270
+  bool mirror, reverse;
+  uint8_t sck, mosi, cs;     // SPI zum MAX7219
+  uint8_t sda, scl;          // I2C zum Sensor
+  int8_t buzzer;             // passiver Summer, -1 = keiner
+  uint8_t volume;            // 1..3
+  char led;                  // LED-Farbe der Module (r/g/b/y/w), nur fuer die Vorschau
+  int8_t trim;               // Helligkeitsausgleich -8..+8 Stufen (Lichtausbeute je LED-Farbe)
+
+  Hardware();
+  void load();
+  void save();
+  void reset();                                  // Werkseinstellung aus config.h
+  void toJson(JsonObject o) const;
+  // Werte pruefen und uebernehmen; Fehlertext, leer = ok. needRestart: Module/Pins geaendert
+  String fromJson(JsonVariantConst d, bool& needRestart);
+};
+
+extern Hardware hw;

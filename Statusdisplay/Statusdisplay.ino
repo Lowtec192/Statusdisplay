@@ -1,0 +1,279 @@
+// Statusdisplay.ino - XIAO ESP32-C6 + 3x 4-fach MAX7219 (96x8)
+//
+// Board:      "ESP32C6 Dev Module" (esp32 by Espressif, Version 3.x)
+//             USB CDC On Boot: Enabled, Partition Scheme: Minimal SPIFFS (1.9MB APP with OTA)
+//             (oder "XIAO_ESP32C6", dort passt der Sketch aber nicht mehr in die OTA-Partition)
+// Bibliotheken (Bibliotheksverwalter):
+//   - PubSubClient  (Nick O'Leary)
+//   - ArduinoJson   (Benoit Blanchon, Version 7)
+// Alle Einstellungen in config.h.
+// Web-UI: http://statusdisplay.local/ (bzw. IP aus dem seriellen Monitor)
+// Update ueber WLAN: im Browser (.bin hochladen) oder Arduino IDE -> Port -> Netzwerk-Port
+// Hinweis: Partition Scheme mit OTA waehlen, siehe README.
+
+#include "config.h"
+#include "Display.h"
+#include "Net.h"
+#include "Rss.h"
+#include "Screens.h"
+#include "Web.h"
+#include "Settings.h"
+#include "Schedule.h"
+#include "Icons.h"
+#include "Link.h"
+#include "Hardware.h"
+#include "Sensor.h"
+#include "Beeper.h"
+#include <Preferences.h>
+#if WDT_SEC
+#include <esp_task_wdt.h>
+#endif
+
+Display disp(MODULES, PIN_SCK, PIN_MOSI, PIN_CS, SPI_HZ, ROTATE, MIRROR, REVERSE);
+Net net;
+Rss rss;
+App app(disp, net, rss);
+WebUi web(disp, net, rss, app);
+EnvSensor env;                           // BME280/BMP280/BME680 am I2C (optional)
+Rack rack;                               // Auswertung aller Sensoren (Master/Einzelgeraet)
+
+#if TEST_DISPLAY
+// Ausrichtungstest: In JEDEM Modul links oben ein Punkt und darunter die Nummer 1..12
+// von links nach rechts lesbar. Sonst ROTATE / MIRROR / REVERSE in config.h anpassen:
+//   Ziffern auf dem Kopf / liegen auf der Seite -> ROTATE
+//   Ziffern spiegelverkehrt                     -> MIRROR
+//   Reihenfolge 12..1                           -> REVERSE
+void setup() {
+  Serial.begin(115200);
+  disp.begin();
+  disp.brightness(3);
+}
+
+void loop() {
+  disp.clear();
+  for (int m = 0; m < MODULES; m++) {
+    char s[4];
+    snprintf(s, sizeof s, "%d", m + 1);
+    disp.pixel(m * 8, 0);
+    disp.textCenter(s, m * 8, 8, F3, 1);
+  }
+  disp.show();
+  delay(5000);
+  const char* txt = "Lauftext-Test ÄÖÜ äöü ß 23°C  ->  ";
+  int w = disp.textWidth(txt);
+  for (int x = disp.W; x > -w; x--) {
+    disp.clear();
+    disp.text(txt, x);
+    disp.show();
+    delay(SCROLL_MS);
+  }
+}
+
+#else
+
+static void rfSwitch() {
+#if XIAO_RF_SWITCH
+  pinMode(3, OUTPUT);
+  digitalWrite(3, LOW);                  // HF-Schalter an
+  pinMode(14, OUTPUT);
+  digitalWrite(14, settings.extAnt ? HIGH : LOW);
+#endif
+}
+
+void setup() {
+#if PIN_BOOT >= 0
+  pinMode(PIN_BOOT, INPUT_PULLUP);
+#endif
+  hw.load();                             // Module, Ausrichtung, Pins (Einstellungen -> Hardware)
+  disp.configure(hw.modules, hw.sck, hw.mosi, hw.cs, hw.rotate, hw.mirror, hw.reverse);
+  disp.trim(hw.trim);                    // Helligkeitsausgleich dieses Geraets
+  settings.load();                       // WLAN/MQTT/Antenne aus dem Flash
+  schedule.load();                       // Helligkeit/Zeitplan
+  icons::load();                         // eigene Icons
+  verbund.load();                        // Verbund: Rolle, Slaves
+  rfSwitch();
+  Serial.begin(115200);
+  delay(200);
+  Serial.println("\n[main] Status-Display startet");
+  // Nach dem naechtlichen Neustart dunkel starten (kein "Hallo!", bis der Zeitplan entscheidet)
+  bool quietBoot = false;
+  {
+    Preferences p;
+    if (p.begin("diag", false)) {
+      quietBoot = p.getBool("quiet", false);
+      if (quietBoot) p.putBool("quiet", false);
+      p.end();
+    }
+  }
+  disp.begin();
+  disp.brightness(schedule.day);
+  disp.clear();
+  if (quietBoot) disp.power(false);
+  else disp.textCenter("Hallo!", 0, disp.W);
+  disp.show();
+
+  app.begin();                           // Dienste aus dem Flash
+  app.setLink(&verbund);
+  if (quietBoot) {
+    app.quietStart();
+    verbund.quietStart = true;
+  }
+  rss.begin(&net);
+  net.mqttEnabled = verbund.role != ROLE_SLAVE;   // Slave bekommt alles vom Master
+  net.begin([](const String& sub, const String& payload) { app.onMessage(sub, payload); });
+  verbund.myLed = hw.led;
+  verbund.begin(hw.modules);             // ESP-NOW (nach dem WLAN-Start)
+  // Sensoren: eigener am I2C, die der Slaves kommen per Funk
+  env.begin(hw.sda, hw.scl);
+  rack.load();
+  rack.nameOf = [](const String& s) -> String {
+    if (s == verbund.serial) return verbund.role == ROLE_MASTER ? String("Master") : String("Display");
+    int i = verbund.indexOf(s);
+    return i >= 0 ? verbund.slaves[i].name : s;
+  };
+  rack.onValue = [](const String& k, const String& v, const String& label) { app.putSensor(k, v, label); };
+  rack.onPublish = [](const String& serial, const String& js) { net.publish(("sensor/" + serial).c_str(), js, true); };
+  rack.onAlarm = [](const String& text) { app.setAlarm(text); };
+  verbund.onSensor = [](const String& serial, const EnvReading& r) { rack.input(serial, r, millis()); };
+  // Beeper: Fehler und Stoerungen
+  int8_t buz = hw.buzzer;
+#if defined(ARDUINO_USB_CDC_ON_BOOT) && !ARDUINO_USB_CDC_ON_BOOT
+  if (buz == 16 || buz == 17) {                 // ohne USB CDC sendet Serial auf GPIO16 -> Summer dort nicht nutzen
+    Serial.println("[beep] GPIO16/17 = serielle Schnittstelle (USB CDC On Boot ist aus) - Summer nicht eingerichtet");
+    buz = -1;
+  }
+#endif
+  beeper.begin(buz, hw.volume);
+  alerts.load();
+  verbund.onBeep = [](uint8_t p) { beeper.play(p); };
+  alerts.sound = [](uint8_t p) {
+    beeper.play(p);
+    if (alerts.slaves) verbund.beepSlaves(p);
+  };
+  alerts.displayOn = []() { return disp.isOn(); };
+  alerts.onChange = [](const String& js) { net.publish("faults", js, true); };
+  alerts.collect = [](std::vector<Fault>& out, uint32_t now) {
+    if (alerts.evSvcErr || alerts.evStale) {
+      std::vector<Fault> sv;
+      app.serviceFaults(sv, alerts.evStale, now);
+      for (auto& f : sv)
+        if (f.key.startsWith("svc:") ? alerts.evSvcErr : alerts.evStale) out.push_back(f);
+    }
+    if (alerts.evSmell)
+      for (auto& d : rack.devs)
+        if (d.alarm) out.push_back({"smell:" + d.serial, "Geruch: " + rack.nameOf(d.serial), BEEP_ALARM});
+    if (alerts.evSlave && verbund.role == ROLE_MASTER)
+      for (auto& s : verbund.slaves)
+        if ((s.everSeen && now - s.seen > 30000) || (!s.everSeen && now > 60000))
+          out.push_back({"slave:" + s.serial, s.name + " nicht erreichbar", BEEP_STOERUNG});
+    static uint32_t mqttLost = 0;
+    if (net.mqttOk()) mqttLost = 0;
+    else if (!mqttLost) mqttLost = now ? now : 1;
+    if (alerts.evMqtt && mqttLost && now - mqttLost > 120000) out.push_back({"mqtt", "MQTT getrennt", BEEP_STOERUNG});
+  };
+  app.onPrio = []() { alerts.prioStarted(); };
+  web.begin();
+
+#if WDT_SEC
+  esp_task_wdt_config_t wdt = { .timeout_ms = WDT_SEC * 1000, .idle_core_mask = 0, .trigger_panic = true };
+  esp_task_wdt_reconfigure(&wdt);
+  esp_task_wdt_add(nullptr);
+#endif
+}
+
+// CPU-Last der Hauptschleife: Arbeitszeit / Gesamtzeit, gemittelt ueber 2 s
+static uint32_t busyUs = 0, winStartUs = 0;
+static void loadMeasure(uint32_t workStartUs) {
+  uint32_t t = micros();
+  busyUs += t - workStartUs;
+  if (winStartUs == 0) winStartUs = t;
+  if (t - winStartUs >= 2000000UL) {
+    g_loopLoad = busyUs * 100.0f / (t - winStartUs);
+    busyUs = 0;
+    winStartUs = t;
+  }
+}
+
+// Slave: zeigt nur, was der Master schickt (bzw. die Zugangsdaten, solange noch kein WLAN eingerichtet ist)
+static void slaveUpdate(uint32_t now) {
+  if (net.apActive() && !net.everConnected()) {
+    static String msg;
+    static int w = 0;
+    String m = net.setupText();
+    if (m != msg) { msg = m; w = disp.textWidth(m.c_str()); }
+    disp.loopText(msg.c_str(), w, now, false, SCROLL_MS);
+    return;
+  }
+  verbund.slaveDraw(disp, now);
+}
+
+void loop() {
+  static uint32_t tNet = 0;
+  uint32_t workStart = micros();
+  uint32_t now = millis();
+  web.loop();
+  if (web.updating()) {                  // Update laeuft: Anzeige gehoert dem Fortschrittsbalken
+#if WDT_SEC
+    esp_task_wdt_reset();
+#endif
+    loadMeasure(workStart);
+    delay(1);
+    return;
+  }
+  if (now - tNet >= 20) {
+    tNet = now;
+    net.loop();
+    if (verbund.role != ROLE_SLAVE)
+      rss.loop(!app.tickerRunning()); // neuer Abruf nur, wenn gerade kein Text laeuft
+  }
+  verbund.loop(now);
+  env.loop(now);
+  beeper.loop(now);
+  if (verbund.role != ROLE_SLAVE) alerts.loop(now);
+#if PIN_BOOT >= 0
+  // Zugang vergessen: BOOT-Taste 5 s halten -> Login wie in config.h
+  static uint32_t bootDown = 0;
+  if (digitalRead(PIN_BOOT) == LOW) {
+    if (!bootDown) bootDown = now ? now : 1;
+    else if (bootDown != 0xFFFFFFFF && now - bootDown > 5000) {
+      bootDown = 0xFFFFFFFF;                     // nur einmal je Druck
+      settings.resetAuth();
+      settings.saveAuth();
+      Serial.println("[web] Zugang auf config.h zurueckgesetzt (BOOT-Taste)");
+      disp.clear();
+      disp.textCenter("Login zurück", 0, disp.W);
+      disp.show();
+      delay(2500);
+    }
+  } else {
+    if (bootDown && bootDown != 0xFFFFFFFF && now - bootDown > 40 && now - bootDown < 1500) {
+      alerts.ack();                              // kurz gedrueckt: Stoerung quittieren
+      beeper.stop();
+    }
+    bootDown = 0;
+  }
+#endif
+  if (env.fresh()) {
+    if (verbund.role == ROLE_SLAVE) verbund.sendSensor(env.last());
+    else rack.input(verbund.serial, env.last(), now);
+  }
+  if (verbund.updatePending()) verbund.runUpdate(disp);   // Slave: Firmware vom Master (Neustart bei Erfolg)
+  if (verbund.role == ROLE_SLAVE) slaveUpdate(now);
+  else app.update();
+  if (g_testUntil) {                     // Testbild aus der Web-UI (Einstellungen -> Hardware)
+    if ((int32_t)(g_testUntil - now) > 0) disp.testPattern();
+    else {
+      g_testUntil = 0;
+      disp.orientation(hw.rotate, hw.mirror, hw.reverse);   // probeweise Ausrichtung zuruecknehmen
+      disp.clear();
+    }
+  }
+  disp.show();
+#if WDT_SEC
+  esp_task_wdt_reset();
+#endif
+  loadMeasure(workStart);
+  delay(2);
+}
+
+#endif
