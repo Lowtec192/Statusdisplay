@@ -13,6 +13,7 @@
 #include "Hardware.h"
 #include "Sensor.h"
 #include "Beeper.h"
+#include "OpenSenseMap.h"
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
 #include <Preferences.h>
@@ -488,6 +489,22 @@ void WebUi::startServer() {
     serializeJson(doc, s);
     server.send(200, "application/json", s);
   });
+  // openSenseMap: Box, Abrufintervall, Messwerte
+  server.on("/api/osm", HTTP_GET, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    osm.stateJson(doc.to<JsonObject>());
+    String s;
+    serializeJson(doc, s);
+    server.send(200, "application/json", s);
+  });
+  server.on("/api/osm", HTTP_POST, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    if (!bodyJson(server, doc)) { reply(false, "kein JSON"); return; }
+    String err = osm.configure(doc.as<JsonVariantConst>());
+    reply(!err.length(), err);
+  });
   server.on("/api/apikey", HTTP_POST, [this]() {
     if (!auth()) return;
     JsonDocument doc;
@@ -869,6 +886,7 @@ void WebUi::handleApiIndex() {
     {"POST|GET /api/svc/<key>", "Wert setzen: Body 42 / ok / {\"v\":42,\"s\":\"warn\",\"t\":\"21°\"} oder ?v=&s=&t="},
     {"POST /api/airrohr", "Messwerte vom Feinstaubsensor (Sensor.Community, 'An eigene API senden')"},
     {"GET /api/sensor", "zuletzt empfangene Sensorwerte"},
+    {"GET|POST /api/osm", "openSenseMap: {\"enabled\":true,\"box\":\"<ID oder Link>\",\"interval\":5,\"max_age\":60} | {\"action\":\"refresh\"}"},
     {"GET /api/inbox", "zuletzt per MQTT/REST empfangene svc-Werte (auch ohne Dienst); POST leert die Liste"},
     {"POST|GET /api/text", "{\"text\":\"..\"} | Prio: {\"text\":\"..\",\"prio\":true,\"blink\":true} | ?text=..&prio=1"},
     {"POST|GET /api/cmd", "mode, brightness (-1=auto), clear, prio_clear, services_on, text_on, rss_on"},

@@ -110,8 +110,9 @@ public:
   void servicesJson(JsonObject o);   // {"services":[...],"pages":[...],"page_sec":..,"page_titles":..}
   // Feinstaubsensor (Sensor.Community-Firmware, "An eigene API senden"): Gibt Anzahl Werte zurueck
   int sensorInput(JsonVariantConst d);
+  void dropSensors(const String& prefix);   // nicht gemerkte/genutzte Werte mit diesem Praefix vergessen
   // Rack-Sensoren (BME280/680 im Verbund): Wert unter eigenem Namen in die Quellen-Liste
-  void putSensor(const String& type, const String& val, const String& label);
+  void putSensor(const String& type, const String& val, const String& label, uint32_t ageSec = 0);   // ageSec: Messung ist so alt
   void setAlarm(const String& text);
   // Nach naechtlichem Neustart: dunkel bleiben, bis die Uhrzeit bekannt ist (dann entscheidet der Zeitplan)
   void quietStart() { holdDark = true; curOn = false; }

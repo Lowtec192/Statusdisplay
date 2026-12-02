@@ -38,6 +38,7 @@ public:
   String configure(const String& json);   // Fehlertext, leer = ok
   void refresh() { neverFetched = true; }
   bool active() const;
+  bool fetching() const { return busy; }   // Abruf laeuft (TLS belegt viel Speicher)
   bool hasItems();
   String nextText();                 // per_cycle Schlagzeilen des naechsten Feeds, leer wenn keine
   void stateJson(JsonObject o);      // fuer die Web-UI

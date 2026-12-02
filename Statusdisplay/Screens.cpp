@@ -354,8 +354,15 @@ int App::sensorInput(JsonVariantConst d) {
   return n;
 }
 
-void App::putSensor(const String& type, const String& val, const String& label) {
-  uint32_t now = millis();
+void App::dropSensors(const String& prefix) {
+  for (size_t i = sensorVals.size(); i-- > 0;) {
+    const String& t = sensorVals[i].type;
+    if (t.startsWith(prefix) && !isPinned(pinSensor, t) && !usedAsSrc(t)) sensorVals.erase(sensorVals.begin() + i);
+  }
+}
+
+void App::putSensor(const String& type, const String& val, const String& label, uint32_t ageSec) {
+  uint32_t now = millis() - min<uint32_t>(ageSec, 86400) * 1000UL;   // Alter = Alter der Messung
   bool found = false;
   for (auto& sv : sensorVals)
     if (sv.type == type) { sv.value = val; sv.t = now; sv.seen = true; sv.label = label; found = true; }

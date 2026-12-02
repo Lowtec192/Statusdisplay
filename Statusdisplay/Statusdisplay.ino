@@ -24,6 +24,7 @@
 #include "Hardware.h"
 #include "Sensor.h"
 #include "Beeper.h"
+#include "OpenSenseMap.h"
 #include <Preferences.h>
 #if WDT_SEC
 #include <esp_task_wdt.h>
@@ -32,6 +33,7 @@
 Display disp(MODULES, PIN_SCK, PIN_MOSI, PIN_CS, SPI_HZ, ROTATE, MIRROR, REVERSE);
 Net net;
 Rss rss;
+Osm osm;                                 // Messwerte einer senseBox (openSenseMap.org)
 App app(disp, net, rss);
 WebUi web(disp, net, rss, app);
 EnvSensor env;                           // BME280/BMP280/BME680 am I2C (optional)
@@ -119,6 +121,9 @@ void setup() {
     verbund.quietStart = true;
   }
   rss.begin(&net);
+  osm.begin();
+  osm.onValue = [](const String& k, const String& v, const String& label, uint32_t age) { app.putSensor(k, v, label, age); };
+  osm.onBoxChange = []() { app.dropSensors("osm_"); };
   net.mqttEnabled = verbund.role != ROLE_SLAVE;   // Slave bekommt alles vom Master
   net.begin([](const String& sub, const String& payload) { app.onMessage(sub, payload); });
   verbund.myLed = hw.led;
@@ -225,6 +230,8 @@ void loop() {
     net.loop();
     if (verbund.role != ROLE_SLAVE)
       rss.loop(!app.tickerRunning()); // neuer Abruf nur, wenn gerade kein Text laeuft
+    if (verbund.role != ROLE_SLAVE)
+      osm.loop(!rss.fetching());      // nicht gleichzeitig mit RSS: TLS braucht viel Speicher
   }
   verbund.loop(now);
   env.loop(now);

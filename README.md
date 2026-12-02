@@ -65,7 +65,7 @@ Oben rechts wechseln drei Symbole zwischen den Seiten: **Anzeige** (Bildschirm),
 - im Verbund: Szenen-Tabelle
 
 **Werte** (nur anschauen): Systeminfo, die sich alle 2 s aktualisiert (CPU-Temperatur, Last der Hauptschleife, freier
-Heap, WLAN usw.), Rack-Sensoren, Feinstaubsensor und Empfangene Werte (MQTT/REST, mit 📌 und „+ als Dienst“).
+Heap, WLAN usw.), Rack-Sensoren, Feinstaubsensor, openSenseMap und Empfangene Werte (MQTT/REST, mit 📌 und „+ als Dienst“).
 
 **Einstellungen** in Reitern: **Netzwerk** (WLAN mit Netzsuche, MQTT), **Hardware** (Module, Ausrichtung, LED-Farbe, Helligkeitsausgleich, Summer,
 Rack-Sensor/Geruchsalarm, Beeper), **Verbund**, **Slaves** (nur am Master), **Zeitplan** (Helligkeit; die gerade greifende Regel ist farbig markiert), **Icons**,
@@ -342,6 +342,23 @@ Im Dienste-Editor bei **Quelle** den Messwert wählen, z. B. `SDS_P2` (PM2,5), `
 Ein Dienst mit Quelle wird automatisch vom Sensor gefüttert. Luftdruck kommt in Pa und wird in hPa umgerechnet.
 Als Timeout passt etwa das Vierfache des Sendeintervalls (z. B. 600 s), dann zeigt die Übersicht einen Sensorausfall an.
 
+## openSenseMap (Außenwerte)
+
+Statt eines eigenen Außensensors kann das Display die Messwerte einer beliebigen senseBox von
+[opensensemap.org](https://opensensemap.org) holen – ohne Konto und ohne Schlüssel (nur am Master bzw. Einzelgerät).
+
+1. Auf der Karte eine Box in der Nähe anklicken (am besten eine mit „draußen“ und frischen Werten) und den Link aus
+   der Adresszeile kopieren, z. B. `https://opensensemap.org/explore/5e60f87357703e001be9fbaa`.
+2. **Werte** → **openSenseMap – Außenwerte**: Link (oder nur die 24-stellige ID) einfügen. Beim ersten Mal schaltet
+   sich der Abruf von selbst ein. Abruf alle 2–60 min (Standard 5), dazu ein **max. Alter**.
+3. Im Dienste-Editor bei **Quelle** unter „openSenseMap“ den Messwert wählen, z. B. `osm_temperatur`.
+
+Jeder Sensor der Box wird zu einem Messwert `osm_<Titel>` (Kleinbuchstaben, Umlaute ausgeschrieben, z. B.
+`osm_rel_luftfeuchte`, `osm_pm2_5`; doppelte Titel bekommen `_2`). Wechselst du auf eine andere Box mit gleichen
+Sensornamen, bleiben die Dienste also zugeordnet. Übernommen wird nur eine **neue** Messung, die jünger als das
+max. Alter ist. Sendet die Box nicht mehr, kommt nichts nach, und ein Dienst mit Timeout (z. B. 3600 s) zeigt
+„veraltet“ wie bei jedem anderen Ausfall. Der Abruf läuft im Hintergrund per HTTPS und nie gleichzeitig mit den RSS-Feeds.
+
 ## Empfangene Werte
 
 **Werte** → **Empfangene Werte (MQTT / REST)** listet alles, was an `…/svc/<Name>` bzw. `/api/svc/<Name>` ankommt,
@@ -382,6 +399,7 @@ ioBroker oder Shortcuts gleichermaßen. `1/0`, `true/false`, `on/off` werden als
 | `GET /api/status` | kompakter Zustand für Programme (ioBroker-Adapter): Gerät, Anzeige, Dienste, Störungen, Sensoren, Slaves – etwa 1 kB |
 | `POST /api/airrohr` | Messwerte vom Feinstaubsensor (siehe oben) |
 | `GET /api/sensor` | zuletzt empfangene Sensorwerte |
+| `GET/POST /api/osm` | openSenseMap: `{"enabled":true,"box":"<ID oder Link>","interval":5,"max_age":60}`, `{"action":"refresh"}` holt sofort |
 | `GET /api/inbox` | zuletzt per MQTT/REST empfangene svc-Werte (`POST` leert) |
 
 Fertige Beispiele mit deinem Gerätenamen und Schlüssel stehen auf der Einstellungsseite.
@@ -419,6 +437,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `Sensor.h/.cpp` | BME280/BMP280/BME680/BME688 (eigener Treiber), Rack-Werte, Geruchsalarm |
 | `Beeper.h/.cpp` | passiver Summer: Tonfolgen, Störungen sammeln, Wiederholen, Quittieren |
 | `Rss.h/.cpp` | mehrere RSS/Atom-Feeds, Abruf im Hintergrund-Task |
+| `OpenSenseMap.h/.cpp` | Messwerte einer senseBox von openSenseMap.org, Abruf im Hintergrund-Task |
 | `Web.h/.cpp` | Web-Server, REST-API (mit API-Schlüssel, CORS), Browser-Update, ArduinoOTA |
 | `WebPage.h` | Anzeige-, Werte- und Einstellungsseite, gemeinsames CSS und JS (Hintergrundbild) |
 | `Json.h` | bindet ArduinoJson ein und prüft die Versionen (ArduinoJson 7, Boardpaket 3+) |
@@ -471,7 +490,7 @@ ist nur noch die Werkseinstellung für den ersten Start und den Knopf „Werksei
 - **Typ**: Balken (Wert zwischen min und max), Wert/Text (Minischrift), Zustand (ok/warn/err)
 - **Timeout**: so viele Sekunden ohne Update, dann gilt der Wert als veraltet; 0 = nie
 - **Einheit / Stellen** (nur Typ Wert/Text): z. B. `°`, `%`, `µg` und 0–2 Nachkommastellen, „auto“ wählt selbst
-- **Quelle** (Auswahlliste): „MQTT / REST“ oder ein empfangener Messwert vom Feinstaubsensor
+- **Quelle** (Auswahlliste): „MQTT / REST“ oder ein Messwert von Rack-Sensor, Feinstaubsensor oder openSenseMap
 
 Werte stehen in der großen 5×7-Schrift, wenn sie neben das Icon passen, sonst groß ohne Icon. Die 3×5-Minischrift
 gibt es nur als Notlösung. Am besten lesbar sind 3 Dienste (32 px je Feld), 4 gehen gut, 5–6 nur noch mit kurzen Werten. Werte bleiben erhalten, wenn du die Liste umbaust.

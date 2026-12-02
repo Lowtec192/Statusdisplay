@@ -284,7 +284,7 @@ function icoSvg(name,px){const r=ICONS[name]||ICONS.unknown;if(!r)return '';let 
  return `<svg class="ico" width="${px}" height="${px}" viewBox="0 0 8 8">${c}</svg>`}
 async function loadIcons(){try{const j=await (await fetch('/api/services')).json();ICONS=j.icons;MAXS=j.max;MAXP=j.max_pages||6;MAXPP=j.max_per_page||8;
  PAGES=j.pages||[];if(st)render();return j}catch(e){return null}}
-let SENS=[],RACK=[];
+let SENS=[],RACK=[],OSMV=[];
 const SNAME={SDS_P1:'PM10',SDS_P2:'PM2,5',SPS30_P0:'PM1',SPS30_P1:'PM10',SPS30_P2:'PM2,5',SPS30_P4:'PM4',
  BME280_temperature:'Temperatur',BME280_humidity:'Luftfeuchte',BME280_pressure:'Luftdruck',SHT3X_temperature:'Temperatur',
  SHT3X_humidity:'Luftfeuchte',DHT22_temperature:'Temperatur',DHT22_humidity:'Luftfeuchte',signal:'WLAN-Signal',
@@ -293,11 +293,12 @@ function srcSelect(cur,i){const opt=(v,t)=>`<option value="${esc(v)}" ${v===cur?
  let h=`<select style="width:190px" onchange="ed[${i}].src=this.value">`+opt('','MQTT / REST');
  if(RACK.length)h+='<optgroup label="Rack-Sensoren">'+RACK.map(v=>opt(v.type,v.label)).join('')+'</optgroup>';
  if(SENS.length)h+='<optgroup label="Feinstaubsensor">'+SENS.map(t=>opt(t,t+(SNAME[t]?' – '+SNAME[t]:''))).join('')+'</optgroup>';
- if(cur&&!SENS.includes(cur)&&!RACK.some(v=>v.type===cur))h+=`<optgroup label="eingestellt">${opt(cur,cur+' (nicht empfangen)')}</optgroup>`;
+ if(OSMV.length)h+='<optgroup label="openSenseMap">'+OSMV.map(v=>opt(v.type,v.label.replace(/^openSenseMap – /,''))).join('')+'</optgroup>';
+ if(cur&&!SENS.includes(cur)&&!RACK.some(v=>v.type===cur)&&!OSMV.some(v=>v.type===cur))h+=`<optgroup label="eingestellt">${opt(cur,cur+' (nicht empfangen)')}</optgroup>`;
  return h+'</select>'}
 async function editStart(){const j=await loadIcons();if(!j)return;
  edP=(j.pages||[]).map(p=>({...p}));while(edP.length<MAXP)edP.push({name:'',on:true});edSec=j.page_sec||15;edTit=j.page_titles!==false;edSep=j.separator??1;edAl=j.align??1;
- try{const v=(await (await fetch('/api/sensor')).json()).values;SENS=v.filter(x=>!x.label).map(x=>x.type);RACK=v.filter(x=>x.label)}catch(e){SENS=[];RACK=[]}ed=j.services.map(x=>({...x}));$('svcview').style.display='none';$('svced').style.display='block';$('svcFoot').style.display='';drawEd()}
+ try{const v=(await (await fetch('/api/sensor')).json()).values;SENS=v.filter(x=>!x.label).map(x=>x.type);RACK=v.filter(x=>x.label&&!x.type.startsWith('osm_'));OSMV=v.filter(x=>x.type.startsWith('osm_'))}catch(e){SENS=[];RACK=[];OSMV=[]}ed=j.services.map(x=>({...x}));$('svcview').style.display='none';$('svced').style.display='block';$('svcFoot').style.display='';drawEd()}
 function editEnd(){ed=null;clearTimeout(AS.secSvc.t);AS.secSvc.pend=0;$('svced').style.display='none';$('svcFoot').style.display='none';$('svcview').style.display='block'}
 function drawEd(){const names=Object.keys(ICONS);
  let h='<div class="tw"><table class="ed"><tr><th></th><th>Name</th><th>Icon</th><th>Typ</th><th>Seite</th><th>min / Einheit</th><th>max / Stellen</th><th>Timeout s</th><th title="leer = Werte kommen per MQTT/REST">Quelle</th><th></th></tr>';
@@ -969,6 +970,18 @@ static const char VALUES_HTML[] PROGMEM = R"HTML(<!DOCTYPE html>
   Danach im Dienste-Editor bei <b>Quelle</b> den Messwert auswählen. 📌 merkt einen Messwert über Neustarts hinweg.</p>
  <div class="tw"><table class="ed" id="sens"></table></div>
 </section>
+<section class="full noslave" id="vOsm"><h2>openSenseMap – Außenwerte<label class="sw" title="Messwerte regelmäßig abrufen"><span>aktiv</span><input type="checkbox" id="oOn" onchange="osmSave()"><i></i></label></h2>
+ <p class="muted" style="margin:0 0 8px">Messwerte einer senseBox von <a href="https://opensensemap.org" target="_blank" rel="noopener" style="color:var(--acc)">opensensemap.org</a> – ohne Konto.
+  Auf der Karte eine Box anklicken und den Link aus der Adresszeile (oder nur die ID) hier einfügen.
+  Danach im Dienste-Editor bei <b>Quelle</b> den Messwert auswählen, z. B. <code>osm_temperatur</code>.
+  Übernommen wird nur eine <b>neue</b> Messung, die jünger als „max. Alter“ ist – sendet die Box nicht mehr, veraltet der Dienst wie gewohnt.</p>
+ <div class="row"><input type="text" id="oBox" placeholder="Link oder Box-ID" style="flex:1;min-width:240px;max-width:460px" onchange="osmSave()">
+  <label style="margin:0">Abruf alle <select id="oInt" style="width:auto" onchange="osmSave()"><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+  <label style="margin:0">max. Alter <select id="oAge" style="width:auto" onchange="osmSave()"><option value="15">15 min</option><option value="30">30 min</option><option value="60">1 h</option><option value="180">3 h</option><option value="720">12 h</option><option value="0">egal</option></select></label>
+  <button onclick="osmSave({action:'refresh'})">Jetzt abrufen</button></div>
+ <div class="muted" id="oInfo" style="margin-top:8px"></div>
+ <div class="tw"><table class="ed" id="oList" style="margin-top:6px"></table></div>
+</section>
 <section class="full noslave" id="vInbox"><h2>Empfangene Werte (MQTT / REST)<button onclick="inboxClear()" title="gemerkte Einträge bleiben" style="font-size:12px;padding:4px 10px;text-transform:none;letter-spacing:0">Liste leeren</button></h2>
  <p class="muted" style="margin:0 0 8px">Alles, was an <code id="ibTopic">statusdisplay/svc/&lt;Name&gt;</code> bzw. <code>/api/svc/&lt;Name&gt;</code> ankommt –
   auch Namen ohne passenden Dienst. Mit „+ als Dienst“ legst du ihn direkt an (Feinschliff dann im Dienste-Editor).
@@ -1013,6 +1026,30 @@ async function loadSens(){if(document.hidden)return;try{const j=await (await fet
    <td class="muted">${SNAME[v.type]||''}</td><td>${v.seen?esc(v.value):notSeen}</td><td class="muted">${v.seen?dur(v.age):''}</td></tr>`).join('')+
   (j.id?`<tr><td></td><td colspan="4" class="muted">Sensor ${esc(j.id)} · ${esc(j.firmware)}</td></tr>`:'')
   :'<tr><td class="muted">Noch keine Daten empfangen. Der Sensor sendet je nach Einstellung alle 2–3 Minuten.</td></tr>'}catch(e){}}
+// ---- openSenseMap
+let OSM=null;
+const EXPO={outdoor:'draußen',indoor:'drinnen',mobile:'mobil'};
+function setSel(id,v){const e=$(id);if(![...e.options].some(o=>o.value==v))e.add(new Option(v+' min',v));e.value=v}
+async function loadOsm(){if(document.hidden&&OSM)return;try{const j=await (await fetch('/api/osm')).json();OSM=j;
+ if(document.activeElement!==$('oBox'))$('oBox').value=j.box||'';
+ $('oOn').checked=j.enabled;setSel('oInt',j.interval);setSel('oAge',j.max_age);
+ const p=[];if(j.name)p.push(`<b style="color:var(--txt)">${esc(j.name)}</b>`+(j.exposure?` (${EXPO[j.exposure]||esc(j.exposure)})`:'')+
+  ` · <a href="https://opensensemap.org/explore/${esc(j.box)}" target="_blank" rel="noopener" style="color:var(--acc)">auf der Karte</a>`);
+ if(j.busy)p.push('wird abgerufen …');else if(j.fetched_ago!=null)p.push('abgerufen vor '+dur(j.fetched_ago));
+ if(j.error)p.push(`<span style="color:var(--err)">${esc(j.error)}</span>`);
+ if(!j.box)p.push('Noch keine Box eingetragen.');else if(!j.enabled)p.push('ausgeschaltet');
+ $('oInfo').innerHTML=p.join(' · ');
+ $('oList').innerHTML=j.sensors&&j.sensors.length?'<tr><th>Messwert (Quelle)</th><th>Sensor</th><th>Wert</th><th>Messung vor</th></tr>'+
+  j.sensors.map(s=>`<tr class="${s.old?'stale':''}"><td><code>${esc(s.key)}</code></td><td>${esc(s.title)}</td>
+   <td>${s.value?esc(s.value)+' '+esc(s.unit):'<span class="muted">keine Messung</span>'}</td>
+   <td class="muted">${s.age!=null?dur(s.age):''}${s.old?' – zu alt, nicht übernommen':''}</td></tr>`).join(''):''}catch(e){}}
+async function osmSave(extra){const box=$('oBox').value.trim();
+ if(!extra&&box&&!$('oOn').checked&&OSM&&!OSM.box)$('oOn').checked=true;   // erste Box: gleich einschalten
+ const b=extra||{enabled:$('oOn').checked,box,interval:+$('oInt').value,max_age:+$('oAge').value};
+ try{const j=await (await fetch('/api/osm',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
+  if(!j.ok){toast('openSenseMap: '+j.msg);if(!extra)$('oOn').checked=OSM?OSM.enabled:false}
+  else toast(extra?'wird abgerufen …':'gespeichert')}catch(e){toast('Fehler beim Speichern')}
+ loadOsm();setTimeout(loadOsm,4000)}
 // ---- Empfangene Werte (MQTT/REST)
 async function loadInbox(){if(document.hidden)return;try{const j=await (await fetch('/api/inbox')).json();
  if(cfg)$('ibTopic').textContent=cfg.mqtt_base+'/svc/<Name>';
@@ -1055,6 +1092,6 @@ async function vFaults(){if(document.hidden)return;let j;try{j=await (await fetc
   :'<span style="color:var(--ok)">✓ keine Störungen</span>'}
 async function vAck(){await fetch('/api/beep',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"ack":true}'});vFaults()}
 vFaults();setInterval(vFaults,3000);
-role();refreshInfo();setInterval(refreshInfo,2000);envLoad();setInterval(envLoad,5000);loadSens();setInterval(loadSens,10000);loadInbox();setInterval(loadInbox,5000);
+role();refreshInfo();setInterval(refreshInfo,2000);envLoad();setInterval(envLoad,5000);loadSens();setInterval(loadSens,10000);loadOsm();setInterval(loadOsm,10000);loadInbox();setInterval(loadInbox,5000);
 </script>
 </body></html>)HTML";

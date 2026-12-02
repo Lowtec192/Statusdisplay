@@ -52,7 +52,7 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 // Zugang vergessen: BOOT-Taste am XIAO im Betrieb 5 s gedrueckt halten -> Login wieder wie oben.
 // (Nicht beim Einschalten druecken, dann startet der Bootloader.)  -1 = aus
 #define PIN_BOOT   9
-#define FW_VERSION "3.18"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
+#define FW_VERSION "3.19"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
 
 // Vergangene ms seit t. Liegt t "nach" now (t gerade frisch mit millis() gesetzt, now schon am Anfang
 // von loop() geholt), ist das 0 statt eines riesigen Werts durch den Unterlauf.
