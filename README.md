@@ -1,7 +1,5 @@
 # Status-Display (Arduino) – XIAO ESP32-C6 + 3× 4-fach MAX7219 (96×8)
 
-Portierung der MicroPython-Version, gleiche Funktionen und gleiche MQTT-Topics.
-Ein bestehendes ioBroker-Skript läuft also unverändert weiter.
 
 Für ioBroker gibt es zusätzlich einen eigenen Adapter (`iobroker.statusdisplay`, ab Firmware 3.16). Er spricht
 direkt die REST-API an, braucht kein MQTT und kein Skript, holt Anzeige, Störungen, Dienste, Sensoren und Slaves
