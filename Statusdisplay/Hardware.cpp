@@ -73,9 +73,20 @@ void Hardware::toJson(JsonObject o) const {
   o["sda"] = sda;
   o["scl"] = scl;
   o["buzzer"] = buzzer;
-#if defined(ARDUINO_USB_CDC_ON_BOOT) && !ARDUINO_USB_CDC_ON_BOOT
-  o["uart_pins"] = true;                         // GPIO16/17 belegt die serielle Schnittstelle
+#if defined(ARDUINO_USB_CDC_ON_BOOT) && !ARDUINO_USB_CDC_ON_BOOT && defined(BOARD_UART_TX)
+  o["uart_pins"] = true;                         // UART0-Pins belegt die serielle Schnittstelle
+  JsonArray u = o["uart"].to<JsonArray>();
+  u.add(BOARD_UART_TX);
+  u.add(BOARD_UART_RX);
 #endif
+  // Board-Profil fuer die Web-UI: Name und waehlbare Pins mit Beschriftung
+  o["board"] = BOARD_NAME;
+  JsonArray bp = o["pins"].to<JsonArray>();
+  for (size_t i = 0; i < BOARD_PIN_COUNT; i++) {
+    JsonObject e = bp.add<JsonObject>();
+    e["g"] = BOARD_PINS[i].gpio;
+    e["l"] = BOARD_PINS[i].label;
+  }
   o["volume"] = volume;
   o["led"] = String(led);
   o["trim"] = trim;
@@ -94,11 +105,9 @@ void Hardware::toJson(JsonObject o) const {
   d["trim"] = 0;
 }
 
-// GPIOs des XIAO ESP32-C6 an den Stiftleisten (D0..D10); 3/14 = Antennenschalter, 12/13 = USB
-static bool pinOk(int p) {
-  static const int ok[] = {0, 1, 2, 21, 22, 23, 16, 17, 19, 20, 18};
-  for (int x : ok) if (x == p) return true;
-  return false;
+// Welche Pins gehen, steht im Board-Profil (Board.h)
+static String pinErr(const char* what, int gpio) {
+  return String(what) + ": GPIO " + gpio + " liegt beim " BOARD_NAME " nicht an der Stiftleiste (frei: " + boardPinRange() + ")";
 }
 
 String Hardware::fromJson(JsonVariantConst d, bool& needRestart) {
@@ -112,12 +121,12 @@ String Hardware::fromJson(JsonVariantConst d, bool& needRestart) {
   for (int i = 0; i < 5; i++) {
     if (d[keys[i]].isNull()) continue;
     int v = d[keys[i]].as<int>();
-    if (!pinOk(v)) return String("Pin ") + keys[i] + ": GPIO " + v + " geht nicht (frei: 0,1,2,16-23)";
+    if (!boardPinOk(v)) return pinErr((String("Pin ") + keys[i]).c_str(), v);
     *vals[i] = v;
   }
   if (!d["buzzer"].isNull()) {
     int b = d["buzzer"].as<int>();
-    if (b >= 0 && !pinOk(b)) return String("Summer: GPIO ") + b + " geht nicht (frei: 0,1,2,16-23)";
+    if (b >= 0 && !boardPinOk(b)) return pinErr("Summer", b);
     n.buzzer = b < 0 ? -1 : b;
   }
   if (!d["volume"].isNull()) {
@@ -136,19 +145,19 @@ String Hardware::fromJson(JsonVariantConst d, bool& needRestart) {
     n.trim = t;
   }
   for (int i = 0; i < 5 && n.buzzer >= 0; i++)
-    if (*vals[i] == n.buzzer) return String("Pin doppelt belegt: GPIO ") + n.buzzer;
+    if (*vals[i] == n.buzzer) return "Pin doppelt belegt: " + boardPinName(n.buzzer);
   int dm = d["modules"].isNull() ? n.modules : d["modules"].as<int>();
   if (dm < 1 || dm > 24) return "Module: 1..24";
   if (n.rotate != 0 && n.rotate != 90 && n.rotate != 180 && n.rotate != 270) return "Drehung: 0 / 90 / 180 / 270";
   for (int i = 0; i < 5; i++)
     for (int j = i + 1; j < 5; j++)
-      if (*vals[i] == *vals[j]) return String("Pin doppelt belegt: GPIO ") + *vals[i];
+      if (*vals[i] == *vals[j]) return "Pin doppelt belegt: " + boardPinName(*vals[i]);
 #if defined(ARDUINO_USB_CDC_ON_BOOT) && !ARDUINO_USB_CDC_ON_BOOT
   // Ohne "USB CDC On Boot" laeuft Serial ueber UART0 = GPIO16 (TX) / GPIO17 (RX) - dort stoert jeder Log-Text
   for (int i = 0; i < 6; i++) {
     int v = i < 5 ? *vals[i] : n.buzzer;
-    if (v == 16 || v == 17)
-      return String("GPIO ") + v + " ist gerade die serielle Schnittstelle - in der Arduino IDE unter Werkzeuge "
+    if (boardUartPin(v))
+      return boardPinName(v) + " ist gerade die serielle Schnittstelle - in der Arduino IDE unter Werkzeuge "
              "'USB CDC On Boot: Enabled' einstellen und neu flashen, oder einen anderen Pin nehmen";
   }
 #endif

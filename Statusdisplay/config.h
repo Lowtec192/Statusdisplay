@@ -3,12 +3,16 @@
 #include <Arduino.h>
 
 // ---------------------------------------------------------------- Hardware
-// XIAO ESP32-C6: D8 = GPIO19 (SCK), D10 = GPIO18 (MOSI), D3 = GPIO21
-#define PIN_SCK   19
-#define PIN_MOSI  18
-#define PIN_CS    21
-#define PIN_SDA   22          // I2C fuer BME280/BMP280/BME680 (XIAO D4)
-#define PIN_SCL   23          // (XIAO D5)
+// Board: Pin-Tabelle, Beschriftung und Standardbelegung stehen in Board.h
+#define BOARD_XIAO_ESP32C6
+#include "Board.h"
+// Standard-Pins (GPIO-Nummern) - kommen vom Board, hier bei Bedarf fest eintragen.
+// Im Betrieb in der Web-UI unter Einstellungen -> Hardware -> Pins aenderbar.
+#define PIN_SCK   BOARD_SCK   // MAX7219 CLK   (XIAO D8 = GPIO19)
+#define PIN_MOSI  BOARD_MOSI  // MAX7219 DIN   (XIAO D10 = GPIO18)
+#define PIN_CS    BOARD_CS    // MAX7219 CS    (XIAO D3 = GPIO21)
+#define PIN_SDA   BOARD_SDA   // I2C fuer BME280/BMP280/BME680 (XIAO D4 = GPIO22)
+#define PIN_SCL   BOARD_SCL   // (XIAO D5 = GPIO23)
 #define PIN_BUZZER -1         // passiver Summer (Piezo), z.B. 2 = D2; -1 = keiner (auch in der Web-UI einstellbar)
 #define BUZZER_VOL 2          // 1 leise, 2 mittel, 3 laut
 #define LED_COLOR 'r'         // Farbe der LED-Module fuer die Web-Vorschau: r rot, g gruen, b blau, y gelb, w weiss
@@ -21,7 +25,7 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 #define MIRROR    false
 #define REVERSE   false       // Modulreihenfolge umdrehen
 
-// XIAO ESP32-C6: HF-Schalter (GPIO3) einschalten und Antenne waehlen (GPIO14).
+// XIAO ESP32-C6: HF-Schalter (BOARD_RF_ENABLE = GPIO3) einschalten und Antenne waehlen (BOARD_RF_SELECT = GPIO14).
 // Noetig, wenn als Board "ESP32C6 Dev Module" gewaehlt ist (die XIAO-Boarddefinition macht es selbst).
 #define XIAO_RF_SWITCH  1
 #define EXT_ANTENNA     0         // 1 = externe Antenne (U.FL), 0 = Chipantenne
@@ -51,8 +55,8 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 #define OTA_PASS   "statusdisplay"   // Passwort fuer Upload aus der Arduino IDE (Netzwerk-Port)
 // Zugang vergessen: BOOT-Taste am XIAO im Betrieb 5 s gedrueckt halten -> Login wieder wie oben.
 // (Nicht beim Einschalten druecken, dann startet der Bootloader.)  -1 = aus
-#define PIN_BOOT   9
-#define FW_VERSION "3.20"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
+#define PIN_BOOT   BOARD_BOOT
+#define FW_VERSION "3.21"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
 
 // Vergangene ms seit t. Liegt t "nach" now (t gerade frisch mit millis() gesetzt, now schon am Anfang
 // von loop() geholt), ist das 0 statt eines riesigen Werts durch den Unterlauf.

@@ -49,14 +49,14 @@
  <p class="muted" style="margin:4px 0 0">Wirkt auf jede Helligkeit dieses Geräts (Zeitplan, Automatik, von Hand) und gleicht die Lichtausbeute der LED-Farbe aus. Bei mehreren Displays an jedem Gerät so einstellen, dass alle gleich hell wirken. Wirkt sofort; unter Stufe 0 und über 15 geht es nicht.</p>
  <div class="row"><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwMir"> spiegeln</label>
   <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwRev"> Modulreihenfolge umdrehen</label></div>
- <div class="row"><label style="margin:0">Summer <select id="hwBuz"><option value="-1">keiner</option><option value="0">D0 (GPIO 0)</option><option value="1">D1 (GPIO 1)</option><option value="2">D2 (GPIO 2)</option><option value="21">D3 (GPIO 21)</option><option value="22">D4 (GPIO 22)</option><option value="23">D5 (GPIO 23)</option><option value="16">D6 (GPIO 16)</option><option value="17">D7 (GPIO 17)</option><option value="19">D8 (GPIO 19)</option><option value="20">D9 (GPIO 20)</option><option value="18">D10 (GPIO 18)</option></select></label>
+ <div class="row"><label style="margin:0">Summer <select id="hwBuz"><option value="-1">keiner</option></select></label>
   <label style="margin:0">Lautstärke <select id="hwVol"><option value="1">leise</option><option value="2">mittel</option><option value="3">laut</option></select></label>
   <button onclick="beepTest()" data-live title="Ton über den gespeicherten Summer">Ton testen</button></div>
- <p class="muted" id="hwUart" style="display:none;margin:6px 0 0;color:var(--warn)">GPIO 16/17 sind gerade die serielle Schnittstelle (in der Arduino IDE ist „USB CDC On Boot“ aus) – dort stören die Log-Ausgaben. Werkzeuge → USB CDC On Boot: Enabled und neu flashen.</p>
+ <p class="muted" id="hwUart" style="display:none;margin:6px 0 0;color:var(--warn)"><span id="hwUartP">GPIO 16/17</span> sind gerade die serielle Schnittstelle (in der Arduino IDE ist „USB CDC On Boot“ aus) – dort stören die Log-Ausgaben. Werkzeuge → USB CDC On Boot: Enabled und neu flashen.</p>
  <div class="row"><button onclick="hwTest()" id="hwTBtn" data-live>Testbild 20 s</button><span class="muted" id="hwTInfo">Jedes Modul zeigt links oben einen Punkt und darunter seine Nummer, von links nach rechts 1, 2, 3 … Drehung/Spiegeln wie eingestellt.</span></div>
- <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Pins (GPIO)</summary>
-  <div class="row" style="gap:10px"><label style="margin:0">SCK <input type="number" id="hw_sck" min="0" max="23" style="width:62px"></label><label style="margin:0">MOSI <input type="number" id="hw_mosi" min="0" max="23" style="width:62px"></label><label style="margin:0">CS <input type="number" id="hw_cs" min="0" max="23" style="width:62px"></label><label style="margin:0">SDA <input type="number" id="hw_sda" min="0" max="23" style="width:62px"></label><label style="margin:0">SCL <input type="number" id="hw_scl" min="0" max="23" style="width:62px"></label></div>
-  <p class="muted" style="margin:6px 0 0">SCK/MOSI/CS = MAX7219, SDA/SCL = Sensor. Am XIAO frei: GPIO 0, 1, 2, 16–23. Standard: <span id="hwDef"></span></p></details>
+ <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Pins</summary>
+  <div class="row" style="gap:10px"><label style="margin:0">SCK <select id="hw_sck"></select></label><label style="margin:0">MOSI <select id="hw_mosi"></select></label><label style="margin:0">CS <select id="hw_cs"></select></label><label style="margin:0">SDA <select id="hw_sda"></select></label><label style="margin:0">SCL <select id="hw_scl"></select></label></div>
+  <p class="muted" style="margin:6px 0 0">SCK/MOSI/CS = MAX7219, SDA/SCL = Sensor. Wählbar sind die Pins an der Stiftleiste des Boards (<span id="hwBoard"></span>). Standard: <span id="hwDef"></span></p></details>
  
  <div class="fsp"></div><div class="foot"><span class="hint muted">Modulzahl und Pins wirken nach einem Neustart, der Rest (auch der Summer) sofort.</span><span class="state"></span><button onclick="hwReset()" data-live>Werkseinstellung</button><button class="p rsbtn" data-what="Hardware" onclick="rebootNow()" style="display:none">Jetzt neu starten</button></div>
 </section>
@@ -436,10 +436,15 @@ async function lkUnpair(){if(confirm('Kopplung zum Master lösen?'))lkPost({acti
 lkLoad();setInterval(lkLoad,2000);
 // ---- Hardware
 const HWP=['sck','mosi','cs','sda','scl'];let HW=null;
+// Pins kommen aus dem Board-Profil der Firmware ({g:GPIO,l:Beschriftung}); gespeichert wird weiter die GPIO-Nummer
+function hwPinName(g){const p=(HW&&HW.pins||[]).find(x=>x.g==g);return p&&p.l?`${p.l} (GPIO ${g})`:(g<0?'keiner':'GPIO '+g)}
+function hwPinSel(sel,cur,none){const ps=(HW&&HW.pins||[]).slice();if(cur>=0&&!ps.some(p=>p.g==cur))ps.push({g:cur,l:''});
+ sel.innerHTML=(none?'<option value="-1">keiner</option>':'')+ps.map(p=>`<option value="${p.g}">${hwPinName(p.g)}</option>`).join('');sel.value=cur}
 async function hwLoad(){try{HW=await (await fetch('/api/hw')).json()}catch(e){return}
  $('hwMod').value=HW.modules;$('hwRot').value=HW.rotate;$('hwLed').value=HW.led||'r';$('hwBuz').value=HW.buzzer;$('hwVol').value=HW.volume;$('hwMir').checked=HW.mirror;$('hwRev').checked=HW.reverse;hwPx();
- HWP.forEach(k=>$('hw_'+k).value=HW[k]);const d=HW.defaults;$('hwDef').textContent=HWP.map(k=>k.toUpperCase()+' '+d[k]).join(', ');
- $('hwUart').style.display=HW.uart_pins?'':'none';$('hwTrim').value=HW.trim||0;hwTrimShow(HW.bright_now)}
+ HWP.forEach(k=>{hwPinSel($('hw_'+k),HW[k],false)});hwPinSel($('hwBuz'),HW.buzzer,true);
+ const d=HW.defaults;$('hwDef').textContent=HWP.map(k=>k.toUpperCase()+' '+hwPinName(d[k])).join(', ');$('hwBoard').textContent=HW.board||'';
+ $('hwUart').style.display=HW.uart_pins?'':'none';if(HW.uart)$('hwUartP').textContent=HW.uart.map(hwPinName).join(' / ');$('hwTrim').value=HW.trim||0;hwTrimShow(HW.bright_now)}
 function hwTrimShow(now,hwv){const v=+$('hwTrim').value;$('hwTrimV').textContent=(v>0?'+':v<0?'−':'±')+Math.abs(v);
  if(now==null){$('hwTrimI').textContent='';return}if(hwv==null)hwv=Math.max(0,Math.min(15,now+v));
  $('hwTrimI').textContent=`gerade Stufe ${now}`+(v?` → ${hwv}`:'')}

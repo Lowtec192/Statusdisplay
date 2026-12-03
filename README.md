@@ -183,7 +183,7 @@ Die **Live-Vorschau** zeigt beim Master alle Displays untereinander wie im Rack 
 
 ### Firmware an die Slaves übertragen
 
-**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.2). Dazu
+**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.21). Dazu
 kommt automatisch eine **Build-Kennung** (8 Hex-Zeichen aus der SHA-256 der Firmware, steht unter Werte → System). Damit
 erkennt der Master auch einen Slave als veraltet, der dieselbe Nummer, aber einen anderen Stand hat, z. B. wenn du selbst
 etwas änderst und neu kompilierst, ohne die Nummer zu erhöhen.
@@ -424,6 +424,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | Datei | Inhalt |
 |---|---|
 | `config.h` | **alle Einstellungen**, Dienste nur als Werkseinstellung |
+| `Board.h` | Board-Profil: Pins an der Stiftleiste mit Beschriftung (D0…D10), Standardbelegung, UART- und Antennen-Pins |
 | `Statusdisplay.ino` | setup/loop, Testbild |
 | `Display.h/.cpp` | MAX7219-Treiber, Pixelpuffer, Text (UTF-8) und Icons |
 | `Fonts.h` | 5×7 proportional (ÄÖÜäöüß°) und 3×5-Minifont |
@@ -431,7 +432,10 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `Net.h/.cpp` | WLAN mit Setup-Hotspot/Captive Portal, MQTT (Reconnect mit Backoff), NTP inkl. Sommerzeit |
 | `Settings.h/.cpp` | WLAN, MQTT, Antenne, Zugang, OTA, täglicher Neustart, Oberfläche im Flash |
 | `Schedule.h/.cpp` | Helligkeit und Zeitplan (Regeln) im Flash |
-| `Screens.h/.cpp` | Uhr, Übersicht, Lauftext, News, Zonen + Szenen (Verbund) |
+| `Screens.h/.cpp` | die Anzeige-Logik (Klasse `App`): Kern – Start, Eingang MQTT/REST, Lauf- und Prio-Text, Ablauf, Zeitplan |
+| `AppServices.cpp` | … Dienste, Seiten, Empfangsliste, Merken, Sensorwerte |
+| `AppZones.cpp` | … Zonen im Verbund, Prio-Text je Display, Szenen |
+| `AppDraw.cpp` | … Zeichnen: Uhr, Übersicht, News, Lauftext |
 | `Link.h/.cpp` | Verbund per ESP-NOW: Rollen, Kopplung, Bild/Text an die Slaves, Firmware-Verteilung |
 | `Hardware.h/.cpp` | Module, Ausrichtung, Pins im Flash (Einstellungen → Hardware) |
 | `Sensor.h/.cpp` | BME280/BMP280/BME680/BME688 (eigener Treiber), Rack-Werte, Geruchsalarm |
@@ -445,7 +449,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 ## Für Entwickler: Host-Tests
 
 Der Ordner `tests/` baut die Firmware für den PC (g++ mit AddressSanitizer/UndefinedBehaviorSanitizer) gegen
-Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 20 Testreihen laufen – vom RSS-Parser bis zum
+Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 21 Testreihen laufen – vom RSS-Parser bis zum
 kompletten Verbund aus Master und zwei Slaves. Voraussetzung: Linux oder WSL mit g++, git und `timeout`.
 
 ```
@@ -457,6 +461,14 @@ Beim ersten Lauf werden ArduinoJson 7.4.2 und PubSubClient 2.8 nach `tests/libs/
 laufen die Host-Tests und ein Build für den XIAO ESP32-C6 auf GitHub (`.github/workflows/tests.yml`). Den Aufbau der
 Firmware auf Code-Ebene (Module, Programmablauf, Funkprotokoll, NVS, Autosave, Rezepte zum Erweitern) beschreibt
 das Entwicklerhandbuch.
+
+## Für Entwickler: anderes Board
+
+Welche Pins es gibt und wie sie auf der Platine heißen, steht nur in `Statusdisplay/Board.h` (bisher ein Profil:
+XIAO ESP32-C6). Die Web-UI baut die Pin-Auswahl unter Einstellungen → Hardware aus dieser Tabelle und zeigt
+„D8 (GPIO 19)“; gespeichert wird weiter die GPIO-Nummer. Für ein anderes Board einen neuen Block mit
+Pin-Tabelle, Standardbelegung und ggf. UART-/Antennen-Pins in `Board.h` anlegen und in `config.h` statt
+`BOARD_XIAO_ESP32C6` auswählen.
 
 ## Für Entwickler: Bedienoberfläche ändern
 

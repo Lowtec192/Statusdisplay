@@ -74,11 +74,11 @@ void loop() {
 #else
 
 static void rfSwitch() {
-#if XIAO_RF_SWITCH
-  pinMode(3, OUTPUT);
-  digitalWrite(3, LOW);                  // HF-Schalter an
-  pinMode(14, OUTPUT);
-  digitalWrite(14, settings.extAnt ? HIGH : LOW);
+#if XIAO_RF_SWITCH && defined(BOARD_RF_ENABLE)
+  pinMode(BOARD_RF_ENABLE, OUTPUT);
+  digitalWrite(BOARD_RF_ENABLE, LOW);    // HF-Schalter an
+  pinMode(BOARD_RF_SELECT, OUTPUT);
+  digitalWrite(BOARD_RF_SELECT, settings.extAnt ? HIGH : LOW);
 #endif
 }
 
@@ -143,8 +143,8 @@ void setup() {
   // Beeper: Fehler und Stoerungen
   int8_t buz = hw.buzzer;
 #if defined(ARDUINO_USB_CDC_ON_BOOT) && !ARDUINO_USB_CDC_ON_BOOT
-  if (buz == 16 || buz == 17) {                 // ohne USB CDC sendet Serial auf GPIO16 -> Summer dort nicht nutzen
-    Serial.println("[beep] GPIO16/17 = serielle Schnittstelle (USB CDC On Boot ist aus) - Summer nicht eingerichtet");
+  if (boardUartPin(buz)) {                      // ohne USB CDC sendet Serial dort -> Summer nicht nutzen
+    Serial.printf("[beep] GPIO %d = serielle Schnittstelle (USB CDC On Boot ist aus) - Summer nicht eingerichtet\n", buz);
     buz = -1;
   }
 #endif
