@@ -1,0 +1,19 @@
+name: diag
+on:
+  push:
+    branches: [diag-certs]
+jobs:
+  certs:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Zertifikatsketten
+        run: |
+          for u in https://github.com/Lowtec192/Statusdisplay/releases/latest/download/release.json https://github.com/Lowtec192/Statusdisplay/releases/download/v3.22/statusdisplay-3.22-xiao-c6.bin; do
+            echo "== $u"; curl -sI "$u" | grep -iE "^(HTTP|location)"; done
+          loc=$(curl -sI https://github.com/Lowtec192/Statusdisplay/releases/download/v3.22/release.json | awk 'tolower($1)=="location:"{print $2}' | tr -d '\r')
+          echo "Redirect: $loc"
+          h2=$(echo "$loc" | awk -F/ '{print $3}')
+          for h in github.com "$h2" objects.githubusercontent.com release-assets.githubusercontent.com; do
+            echo "===== $h"
+            echo | openssl s_client -connect "$h:443" -servername "$h" -showcerts 2>/dev/null | grep -E "^ *[0-9] s:|^ *i:" 
+          done
