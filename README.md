@@ -1,4 +1,4 @@
-# Status-Display (Arduino) – XIAO ESP32-C6 + 3× 4-fach MAX7219 (96×8)
+# Status-Display (Arduino) – XIAO ESP32-C6 / ESP32-S3 + 3× 4-fach MAX7219 (96×8)
 
 
 Für ioBroker gibt es zusätzlich einen eigenen Adapter (`iobroker.statusdisplay`, ab Firmware 3.16). Er spricht
@@ -16,6 +16,12 @@ seiner eigenen README.
    - **Nach einem Update des Boardpakets** stehen diese Einstellungen oft wieder auf Standard. Meldet das Kompilieren
      „Textbereich überschreitet den verfügbaren Platz“ (Maximum 1310720 Bytes), ist das Partition Scheme zurückgesprungen.
    Den Antennenschalter des XIAO schaltet der Sketch selbst ein (`XIAO_RF_SWITCH` in `config.h`).
+
+   **XIAO ESP32-S3** (8 MB Flash, 8 MB PSRAM): Board **„XIAO_ESP32S3“**, USB CDC On Boot: Enabled,
+   **PSRAM: OPI PSRAM**, Partition Scheme: **Default with spiffs (3MB APP/1.5MB SPIFFS)** – dort ist reichlich Platz.
+   Der S3 hat nur einen U.FL-Anschluss: **die beiliegende Antenne muss dran sein**, die Antennenwahl entfällt.
+   Die Verkabelung bleibt dieselbe wie beim C6 (gleiche Beschriftung D0…D10); Pins, BOOT-Taste und Antenne stellt
+   die Firmware anhand des gewählten Boards selbst ein (`Board.h`), in `config.h` ist nichts umzustellen.
 2. **Bibliotheken** (Bibliotheksverwalter):
    - **PubSubClient** von Nick O'Leary
    - **ArduinoJson** von Benoit Blanchon (**Version 7.x**; mit 6.x bricht das Kompilieren mit einem klaren Hinweis ab)
@@ -183,7 +189,7 @@ Die **Live-Vorschau** zeigt beim Master alle Displays untereinander wie im Rack 
 
 ### Firmware an die Slaves übertragen
 
-**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.21). Dazu
+**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.22). Dazu
 kommt automatisch eine **Build-Kennung** (8 Hex-Zeichen aus der SHA-256 der Firmware, steht unter Werte → System). Damit
 erkennt der Master auch einen Slave als veraltet, der dieselbe Nummer, aber einen anderen Stand hat, z. B. wenn du selbst
 etwas änderst und neu kompilierst, ohne die Nummer zu erhöhen.
@@ -197,8 +203,10 @@ Es wird immer nur ein Slave gleichzeitig aktualisiert. Geht etwas schief, läuft
 Mit dem Haken **„veraltete Slaves automatisch auf die Firmware des Masters bringen“** passiert das nach jedem
 Master-Update von selbst (nach einem Fehler frühestens 10 min später wieder).
 
-Voraussetzungen: Alle Geräte haben dieselbe Hardware-Basis (XIAO ESP32-C6), Module/Ausrichtung/Pins stehen in den
-Einstellungen jedes Geräts (nicht in der Firmware). Slaves mit **v3.0** können das noch nicht: die einmal per Browser
+Voraussetzungen: Module/Ausrichtung/Pins stehen in den Einstellungen jedes Geräts (nicht in der Firmware). Die
+Firmware passt nur auf den gleichen Chip: Ein **gemischter Verbund** (z. B. C6-Master mit S3-Slave) funktioniert,
+der Master verteilt seine Firmware aber nur an Slaves mit seinem Chip. Bei den anderen steht in der Slave-Liste
+„anderer Chip – per Browser“; die bekommen ihre eigene Firmware über ihre Web-UI. Slaves mit **v3.0** können das noch nicht: die einmal per Browser
 auf v3.1 bringen, danach geht es per Funk.
 
 Während der Master die Firmware ausliefert (wenige Sekunden), können die anderen Slaves kurz dunkel werden.
@@ -424,7 +432,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | Datei | Inhalt |
 |---|---|
 | `config.h` | **alle Einstellungen**, Dienste nur als Werkseinstellung |
-| `Board.h` | Board-Profil: Pins an der Stiftleiste mit Beschriftung (D0…D10), Standardbelegung, UART- und Antennen-Pins |
+| `Board.h` | Board-Profile XIAO ESP32-C6/-S3 (Auswahl nach Chip): Pins mit Beschriftung D0…D10, Standardbelegung, UART, Antenne |
 | `Statusdisplay.ino` | setup/loop, Testbild |
 | `Display.h/.cpp` | MAX7219-Treiber, Pixelpuffer, Text (UTF-8) und Icons |
 | `Fonts.h` | 5×7 proportional (ÄÖÜäöüß°) und 3×5-Minifont |
@@ -449,7 +457,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 ## Für Entwickler: Host-Tests
 
 Der Ordner `tests/` baut die Firmware für den PC (g++ mit AddressSanitizer/UndefinedBehaviorSanitizer) gegen
-Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 21 Testreihen laufen – vom RSS-Parser bis zum
+Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 22 Testreihen laufen – vom RSS-Parser bis zum
 kompletten Verbund aus Master und zwei Slaves. Voraussetzung: Linux oder WSL mit g++, git und `timeout`.
 
 ```
@@ -458,17 +466,18 @@ bash tests/run_tests.sh test18    # nur den Verbund-Test
 ```
 
 Beim ersten Lauf werden ArduinoJson 7.4.2 und PubSubClient 2.8 nach `tests/libs/` geholt. Bei jedem Push
-laufen die Host-Tests und ein Build für den XIAO ESP32-C6 auf GitHub (`.github/workflows/tests.yml`). Den Aufbau der
+laufen die Host-Tests und je ein Build für den XIAO ESP32-C6 und den XIAO ESP32-S3 auf GitHub (`.github/workflows/tests.yml`). Den Aufbau der
 Firmware auf Code-Ebene (Module, Programmablauf, Funkprotokoll, NVS, Autosave, Rezepte zum Erweitern) beschreibt
 das Entwicklerhandbuch.
 
 ## Für Entwickler: anderes Board
 
-Welche Pins es gibt und wie sie auf der Platine heißen, steht nur in `Statusdisplay/Board.h` (bisher ein Profil:
-XIAO ESP32-C6). Die Web-UI baut die Pin-Auswahl unter Einstellungen → Hardware aus dieser Tabelle und zeigt
-„D8 (GPIO 19)“; gespeichert wird weiter die GPIO-Nummer. Für ein anderes Board einen neuen Block mit
-Pin-Tabelle, Standardbelegung und ggf. UART-/Antennen-Pins in `Board.h` anlegen und in `config.h` statt
-`BOARD_XIAO_ESP32C6` auswählen.
+Welche Pins es gibt und wie sie auf der Platine heißen, steht nur in `Statusdisplay/Board.h` (Profile: XIAO
+ESP32-C6 und XIAO ESP32-S3). Das Profil wählt sich beim Kompilieren selbst nach dem Chip des in der IDE gewählten
+Boards (`CONFIG_IDF_TARGET_ESP32C6` / `…S3`). Die Web-UI baut die Pin-Auswahl unter Einstellungen → Hardware aus
+dieser Tabelle und zeigt „D8 (GPIO 19)“; gespeichert wird weiter die GPIO-Nummer. Für ein anderes Board einen
+neuen Block mit Pin-Tabelle, Standardbelegung und ggf. UART-/Antennen-Pins in `Board.h` anlegen und in `config.h`
+mit `#define BOARD_xxx` auswählen; ein Profil für den falschen Chip bricht den Build mit Meldung ab.
 
 ## Für Entwickler: Bedienoberfläche ändern
 
