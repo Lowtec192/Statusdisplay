@@ -14,6 +14,7 @@
 #include "Sensor.h"
 #include "Beeper.h"
 #include "OpenSenseMap.h"
+#include "OnlineUpdate.h"
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
 #include <Preferences.h>
@@ -511,6 +512,38 @@ void WebUi::startServer() {
     String err = osm.configure(doc.as<JsonVariantConst>());
     reply(!err.length(), err);
   });
+  // Online-Update von den GitHub-Releases
+  server.on("/api/online", HTTP_GET, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    fwOnline.stateJson(doc.to<JsonObject>(), millis());
+    String s;
+    serializeJson(doc, s);
+    server.send(200, "application/json", s);
+  });
+  server.on("/api/online", HTTP_POST, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    if (!bodyJson(server, doc)) { reply(false, "kein JSON"); return; }
+    String act = doc["action"] | "";
+    if (act == "check") {
+      if (!strlen(FW_REPO)) { reply(false, "Online-Update ist aus (FW_REPO in config.h)"); return; }
+      if (!timeValid()) { reply(false, "Uhrzeit noch nicht gestellt - gleich nochmal"); return; }
+      fwOnline.checkNow();
+      reply(true, "wird geprueft");
+    } else if (act == "install") {
+      String v = doc["version"] | fwOnline.latestVersion();
+      if (!v.length()) { reply(false, "erst pruefen - keine Version bekannt"); return; }
+      if (!timeValid()) { reply(false, "Uhrzeit noch nicht gestellt - gleich nochmal"); return; }
+      fwOnline.request(v);
+      reply(true, "Update auf " + v + " startet - das Geraet startet danach neu");
+    } else if (act.length()) {
+      reply(false, "action: check / install");
+    } else {
+      String err = fwOnline.configure(doc.as<JsonVariantConst>());
+      reply(!err.length(), err);
+    }
+  });
   server.on("/api/apikey", HTTP_POST, [this]() {
     if (!auth()) return;
     JsonDocument doc;
@@ -614,6 +647,7 @@ void WebUi::handleState() {
   doc["ip"] = WiFi.localIP().toString();
   doc["rssi"] = WiFi.RSSI();
   doc["mqtt"] = net.mqttOk();
+  if (fwOnline.newer()) doc["fw_new"] = fwOnline.latestVersion();   // Hinweis im Kopf der Anzeige-Seite
   doc["uptime"] = millis() / 1000;
   doc["heap"] = ESP.getFreeHeap();
   struct tm t;
@@ -644,6 +678,7 @@ void WebUi::handleStatus() {
   doc["device"] = "statusdisplay";
   doc["version"] = FW_VERSION;
   doc["build"] = fwBuildText();
+  if (fwOnline.newer()) doc["fw_latest"] = fwOnline.latestVersion();   // neuere Version auf GitHub
   doc["host"] = settings.host;
   doc["ip"] = WiFi.localIP().toString();
   doc["rssi"] = WiFi.RSSI();
@@ -892,6 +927,7 @@ void WebUi::handleApiIndex() {
     {"POST|GET /api/svc/<key>", "Wert setzen: Body 42 / ok / {\"v\":42,\"s\":\"warn\",\"t\":\"21°\"} oder ?v=&s=&t="},
     {"POST /api/airrohr", "Messwerte vom Feinstaubsensor (Sensor.Community, 'An eigene API senden')"},
     {"GET /api/sensor", "zuletzt empfangene Sensorwerte"},
+    {"GET|POST /api/online", "Online-Update von GitHub: {\"action\":\"check\"} | {\"action\":\"install\",\"version\":\"3.23\"} | {\"daily\":true}"},
     {"GET|POST /api/osm", "openSenseMap: {\"enabled\":true,\"box\":\"<ID oder Link>\",\"interval\":5,\"max_age\":60} | {\"action\":\"refresh\"}"},
     {"GET /api/inbox", "zuletzt per MQTT/REST empfangene svc-Werte (auch ohne Dienst); POST leert die Liste"},
     {"POST|GET /api/text", "{\"text\":\"..\"} | Prio: {\"text\":\"..\",\"prio\":true,\"blink\":true} | ?text=..&prio=1"},

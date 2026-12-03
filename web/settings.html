@@ -149,7 +149,12 @@
  <pre class="ex" id="aex"></pre>
 </section>
 <section id="secFw" data-tab="system" data-form><h2>Firmware</h2>
- <label style="margin-top:0">Datei hochladen</label>
+ <div data-live id="ouBox"><label style="margin-top:0">Online (GitHub)</label>
+  <p style="margin:2px 0 6px" id="ouInfo" class="muted">–</p>
+  <div class="row" style="margin-top:0"><button onclick="ouCheck()" id="ouChk">Jetzt prüfen</button><button class="p" onclick="ouInstall()" id="ouInst" style="display:none"></button><a id="ouRel" target="_blank" rel="noopener" style="align-self:center;color:var(--dim)">Was ist neu?</a></div>
+  <label style="margin-top:6px;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="ouDaily" onchange="ouDaily()"> einmal am Tag nach neuer Version schauen</label>
+  <p class="muted" style="margin:4px 0 0">Lädt die Datei für dieses Board aus den Releases und prüft sie (HTTPS, SHA-256), bevor sie aktiviert wird. Am Master danach „Alle veralteten Slaves aktualisieren“ – jeder Slave bekommt seine passende Datei.</p></div>
+ <label>Datei hochladen</label>
  <p class="muted" style="margin:2px 0 6px">Kompilierte .bin (Arduino IDE: Sketch → Kompilierte Binärdatei exportieren).</p>
  <input type="file" id="fw" accept=".bin">
  <div class="row"><button class="p" onclick="upload()">Hochladen</button></div>
@@ -417,7 +422,7 @@ function lkUpd(x){if(!x.fw)return'';
  if(x.upd==='queued')return ` <span class="muted">→ ${esc(LK.fw)} wartet</span>`;
  let h=x.upd==='failed'?` <span style="color:var(--err)" title="${esc(x.upd_err||'')}">Update fehlgeschlagen</span>`:'';
  if(!x.outdated)return h;
- return h+(x.can_update?` <button onclick="lkPost({action:'update',serial:'${x.serial}'})" title="Firmware des Masters übertragen (v${esc(LK.fw)}, Build ${esc(LK.fw_build||'')})">${x.fw===LK.fw?'aktualisieren':'auf '+esc(LK.fw)}</button>`
+ return h+(x.can_update?` <button onclick="lkPost({action:'update',serial:'${x.serial}'})" title="${x.via==='github'?`Slave holt sich v${esc(LK.fw)} für ${esc(x.chip||'')} selbst von GitHub`:`Firmware des Masters übertragen (v${esc(LK.fw)}, Build ${esc(LK.fw_build||'')})`}">${x.fw===LK.fw?'aktualisieren':'auf '+esc(LK.fw)}</button>`
   :x.chip&&LK.chip&&x.chip!==LK.chip?` <span class="muted" title="Slave ist ein ${esc(x.chip)}, der Master ein ${esc(LK.chip)} – die Firmware des Masters passt nicht. Den Slave über seine eigene Web-UI mit der ${esc(x.chip)}-Firmware aktualisieren.">(anderer Chip – per Browser)</span>`
   :` <span class="muted" title="v${esc(x.fw)} kann noch keine Firmware vom Master laden">(einmal per Browser)</span>`)}
 function lkDrawRole(){$('lkRole').innerHTML=ROLES.map(([k,t])=>`<button class="${lkSel===k?'on':''}" onclick="lkPick('${k}')">${t}</button>`).join('')}
@@ -490,6 +495,27 @@ auLoad();
 function otaUpd(){const on=$('otaOn').checked;$('otaClr').disabled=!on;$('otaPass').disabled=!on||$('otaClr').checked}
 $('otaOn').addEventListener('change',otaUpd);$('otaClr').addEventListener('change',otaUpd);
 let OTASET=true;
+// ---- Online-Update (GitHub)
+let OU=null,ouT=0;
+const ago=s=>s==null?'':s<90?'gerade eben':s<5400?'vor '+Math.round(s/60)+' min':s<172800?'vor '+Math.round(s/3600)+' h':'vor '+Math.round(s/86400)+' Tagen';
+async function ouLoad(){try{OU=await (await fetch('/api/online')).json()}catch(e){return}
+ const o=OU;let h=`Installiert <b>${esc(o.current)}</b> (${esc(o.board)})`;
+ if(o.checking)h+=' · prüfe GitHub …';
+ else if(o.latest)h+=o.newer?` · <span style="color:var(--ok)">neu: <b>${esc(o.latest)}</b></span> (${(o.size/1048576).toFixed(2)} MB)`:` · aktuell (neueste: ${esc(o.latest)})`;
+ if(o.checked_s!=null&&!o.checking)h+=` · geprüft ${ago(o.checked_s)}`;
+ if(o.error)h+=` · <span style="color:var(--warn)">${esc(o.error)}</span>`;
+ if(o.install_error)h+=`<br><span style="color:var(--err)">Update ${esc(o.install_version||'')}: ${esc(o.install_error)}</span>`;
+ if(o.installing)h+=`<br><span style="color:var(--warn)">Update auf ${esc(o.installing)} läuft …</span>`;
+ $('ouInfo').innerHTML=h;$('ouDaily').checked=!!o.daily;
+ $('ouInst').style.display=o.newer&&!o.installing?'':'none';$('ouInst').textContent='Auf '+(o.latest||'')+' aktualisieren';
+ $('ouRel').href=o.latest?`${o.releases}/tag/v${o.latest}`:o.releases;
+ clearTimeout(ouT);if(o.checking)ouT=setTimeout(ouLoad,1500)}
+async function ouCheck(){const j=await postJ('/api/online',{action:'check'});toast(j.ok?'prüfe GitHub …':'Fehler: '+j.msg);setTimeout(ouLoad,600)}
+async function ouInstall(){if(!OU||!confirm(`Firmware ${OU.latest} von GitHub laden und installieren? Das Gerät startet danach neu (rund eine Minute).`))return;
+ const j=await postJ('/api/online',{action:'install',version:OU.latest});toast(j.ok?j.msg:'Fehler: '+j.msg);
+ if(j.ok){$('ouInfo').innerHTML+=`<br><span style="color:var(--warn)">Update auf ${esc(OU.latest)} läuft – die Seite lädt danach neu …</span>`;$('ouInst').style.display='none';setTimeout(()=>location.reload(),60000)}}
+async function ouDaily(){const j=await postJ('/api/online',{daily:$('ouDaily').checked});toast(j.ok?'gespeichert':'Fehler: '+j.msg)}
+ouLoad();
 async function otaSave(){const b={ota_on:$('otaOn').checked,restart:false},clr=$('otaClr').checked;
  if(clr){if(OTASET)b.ota_clear=true}else if($('otaPass').value)b.ota_pass=$('otaPass').value;
  const j=await postJ('/api/auth',b);

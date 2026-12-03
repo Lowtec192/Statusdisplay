@@ -37,20 +37,23 @@ static std::string req(const char* path, HTTPMethod method, const std::string& b
   server.find(path, method)->fn();
   return server.body;
 }
+static bool fakeNewFw = false;         // Beacons von 112233 als "3.99" (abweichend, aber online-faehig)
 static bool fakeOldFw = false;          // Beacons von 112233 als "3.0" ausgeben
 static bool fakeV31 = false;            // Beacons von 112233 im v3.1-Format (ohne Build)
 static bool fakeV321 = false;           // Beacons von 112233 im v3.14-v3.21-Format (ohne Chip)
-static bool sawUpdate = false;
+static bool sawUpdate = false, sawUpdNet = false;
 static uint32_t updToken = 0;
 static uint32_t beaconBuild = 0, beaconLen = 0;   // so liest ein v3.2-v3.6-Master den Beacon (build ab Byte 14)
 static void deliver() {
   // Pakete zustellen (Funk ist Broadcast/Unicast an MAC)
   for (size_t k = 0; k < g_air.size(); k++) {
     AirPkt p = g_air[k];
+    if (p.data.size() > 3 && p.data[3] == 10) sawUpdNet = true;
     if (p.data.size() > 3 && p.data[3] == 7) { sawUpdate = true; memcpy(&updToken, p.data.data() + 15 + 6, 4); }
     if (p.data.size() >= 15 + 18 && p.data[3] == 1 && memcmp(p.from, SMAC, 6) == 0) { memcpy(&beaconBuild, p.data.data() + 15 + 14, 4); beaconLen = p.data.size() - 15; }
     if (fakeV31 && p.data[3] == 1 && memcmp(p.from, SMAC, 6) == 0) p.data.resize(15 + 14);
     if (fakeV321 && p.data[3] == 1 && memcmp(p.from, SMAC, 6) == 0) p.data.resize(15 + 19);
+    if (fakeNewFw && p.data[3] == 1 && memcmp(p.from, SMAC, 6) == 0) memcpy(p.data.data() + 15 + 5, "3.99\0\0\0\0", 8);
     if (fakeOldFw && p.data[3] == 1 && memcmp(p.from, SMAC, 6) == 0) memcpy(p.data.data() + 15 + 5, "3.0\0\0\0\0\0", 8);
     if (!deliverOn) continue;
     if (dropRate > 0 && std::uniform_real_distribution<double>(0, 1)(rng) < dropRate) continue;
@@ -392,20 +395,33 @@ int main() {
   sl.myMcu = MCU_ESP32S3; run(2500);
   { std::string row = slRow();
     std::cout << "S3-Slave: " << row << "\n";
-    CHECK(row.find("\"chip\":\"ESP32-S3\"") != std::string::npos && row.find("\"can_update\":false") != std::string::npos,
-          "S3-Slave: Chip sichtbar, kein Update per Funk");
+    CHECK(row.find("\"chip\":\"ESP32-S3\"") != std::string::npos && row.find("\"can_update\":true") != std::string::npos &&
+          row.find("\"via\":\"github\"") != std::string::npos, "S3-Slave (ab 3.23): Chip sichtbar, Update online ueber GitHub");
     CHECK(row.find("\"outdated\":false") != std::string::npos, "S3-Slave mit gleicher Version gilt als aktuell (anderer Build ist normal)");
+    fakeNewFw = true; run(2500);                       // abweichende Version -> veraltet
+    sawUpdate = sawUpdNet = false;
     std::string r = req("/api/link", HTTP_POST, R"({"action":"update","serial":"112233"})");
     std::cout << r << "\n";
-    CHECK(r.find("\"ok\":false") != std::string::npos && r.find("ESP32-S3") != std::string::npos, "Update an S3-Slave abgelehnt, Meldung nennt den Chip");
-    fakeOldFw = true; run(2500);
+    run(300);
+    CHECK(r.find("\"ok\":true") != std::string::npos && sawUpdNet && !sawUpdate, "Master schickt dem S3-Slave \"hol dir die Version von GitHub\" statt der eigenen Firmware");
+    CHECK(std::string(sl.takeNetUpdate().c_str()) == FW_VERSION, "Slave bekommt die Version des Masters");
+    sl.netUpdateFailed(OUPD_NO_RELEASE); run(4500);
+    row = slRow();
+    std::cout << "nach Fehler: " << row << "\n";
+    CHECK(row.find("\"upd\":\"failed\"") != std::string::npos && row.find("kein Release") != std::string::npos, "Fehler des Slaves (kein Release) kommt beim Master an");
+    fakeNewFw = false; fakeOldFw = true; run(2500);
+    row = slRow();
+    CHECK(row.find("\"can_update\":false") != std::string::npos, "S3-Slave mit alter Firmware (vor 3.23): kein Online-Update");
+    r = req("/api/link", HTTP_POST, R"({"action":"update","serial":"112233"})");
+    std::cout << r << "\n";
+    CHECK(r.find("\"ok\":false") != std::string::npos && r.find("ESP32-S3") != std::string::npos, "Update an alten S3-Slave abgelehnt, Meldung nennt den Chip");
     row = slRow();
     CHECK(row.find("\"outdated\":true") != std::string::npos && row.find("\"can_update\":false") != std::string::npos,
           "S3-Slave mit alter Version: veraltet, aber nicht per Funk");
     std::string ua = req("/api/link", HTTP_POST, R"({"action":"update_all"})");
     std::cout << ua << "\n";
     sawUpdate = false; run(3000);
-    CHECK(!sawUpdate && slRow().find("\"upd\"") == std::string::npos, "\"alle aktualisieren\" laesst den S3-Slave aus");
+    CHECK(!sawUpdate && slRow().find("\"upd\":\"queued\"") == std::string::npos && slRow().find("\"upd\":\"running\"") == std::string::npos, "\"alle aktualisieren\" laesst den S3-Slave aus");
     fakeOldFw = false; }
   sl.myMcu = MCU_ESP32C6;
   fakeV321 = true; run(2500);

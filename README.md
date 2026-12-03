@@ -14,6 +14,16 @@ Fertige Firmware für beide Boards gibt es unter **Releases**. Am einfachsten ge
 (siehe „Ersteinrichtung (WLAN)“). Spätere Updates: die `.bin` für dein Board im Browser unter Einstellungen → Firmware
 hochladen, der Master verteilt sie an seine Slaves.
 
+### Online-Update
+
+Unter **Einstellungen → System → Firmware → Online (GitHub)** zeigt das Gerät, ob es auf GitHub eine neuere Version
+gibt (einmal am Tag automatisch, abschaltbar, oder „Jetzt prüfen“). Auf der Anzeige-Seite steht dann oben
+„Update 3.x“. **„Auf 3.x aktualisieren“** lädt die Datei für das eigene Board aus dem Release, prüft sie
+(HTTPS mit Zertifikatsprüfung, Größe und SHA-256 aus `release.json`) und aktiviert sie erst dann – sonst läuft die
+alte Firmware weiter. Am Master danach „Alle veralteten Slaves aktualisieren“. REST: `GET /api/online`,
+`POST /api/online {"action":"check"}` / `{"action":"install","version":"3.24"}` / `{"daily":false}`.
+Ausschalten (z. B. für einen eigenen Fork ohne Releases): `FW_REPO ""` in `config.h`.
+
 ## Einrichten (mit Arduino IDE)
 
 1. **Board-Paket:** Boardverwalter → „esp32 by Espressif Systems“ **Version 3.3.x** oder 4.0 (3.3 getestet; mit 4.0 kompiliert es, der Langzeittest steht noch aus). Als Board
@@ -197,7 +207,7 @@ Die **Live-Vorschau** zeigt beim Master alle Displays untereinander wie im Rack 
 
 ### Firmware an die Slaves übertragen
 
-**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.22). Dazu
+**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.23). Dazu
 kommt automatisch eine **Build-Kennung** (8 Hex-Zeichen aus der SHA-256 der Firmware, steht unter Werte → System). Damit
 erkennt der Master auch einen Slave als veraltet, der dieselbe Nummer, aber einen anderen Stand hat, z. B. wenn du selbst
 etwas änderst und neu kompilierst, ohne die Nummer zu erhöhen.
@@ -212,9 +222,10 @@ Mit dem Haken **„veraltete Slaves automatisch auf die Firmware des Masters bri
 Master-Update von selbst (nach einem Fehler frühestens 10 min später wieder).
 
 Voraussetzungen: Module/Ausrichtung/Pins stehen in den Einstellungen jedes Geräts (nicht in der Firmware). Die
-Firmware passt nur auf den gleichen Chip: Ein **gemischter Verbund** (z. B. C6-Master mit S3-Slave) funktioniert,
-der Master verteilt seine Firmware aber nur an Slaves mit seinem Chip. Bei den anderen steht in der Slave-Liste
-„anderer Chip – per Browser“; die bekommen ihre eigene Firmware über ihre Web-UI. Slaves mit **v3.0** können das noch nicht: die einmal per Browser
+Firmware passt nur auf den gleichen Chip. Ein **gemischter Verbund** (z. B. C6-Master mit S3-Slave) funktioniert
+trotzdem: Slaves mit anderem Chip bekommen statt der Master-Firmware nur die Ansage „hol dir Version X“ und laden
+ihre passende Datei selbst aus den GitHub-Releases (siehe „Online-Update“; ab 3.23, der Slave braucht also Internet).
+Ältere Slaves mit anderem Chip zeigen „anderer Chip – per Browser“ und müssen einmal von Hand auf 3.23. Slaves mit **v3.0** können das noch nicht: die einmal per Browser
 auf v3.1 bringen, danach geht es per Funk.
 
 Während der Master die Firmware ausliefert (wenige Sekunden), können die anderen Slaves kurz dunkel werden.
@@ -457,6 +468,8 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `Sensor.h/.cpp` | BME280/BMP280/BME680/BME688 (eigener Treiber), Rack-Werte, Geruchsalarm |
 | `Beeper.h/.cpp` | passiver Summer: Tonfolgen, Störungen sammeln, Wiederholen, Quittieren |
 | `Rss.h/.cpp` | mehrere RSS/Atom-Feeds, Abruf im Hintergrund-Task |
+| `OnlineUpdate.h/.cpp` | Online-Update aus den GitHub-Releases (prüfen, laden, SHA-256), auch für Slaves mit anderem Chip |
+| `GithubCerts.h` | Root-Zertifikate für github.com / release-assets.githubusercontent.com |
 | `OpenSenseMap.h/.cpp` | Messwerte einer senseBox von openSenseMap.org, Abruf im Hintergrund-Task |
 | `Web.h/.cpp` | Web-Server, REST-API (mit API-Schlüssel, CORS), Browser-Update, ArduinoOTA |
 | `WebAssets.h` | Bedienoberfläche gzip-gepackt, **erzeugt** aus `web/` (siehe unten) |
@@ -465,7 +478,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 ## Für Entwickler: Host-Tests
 
 Der Ordner `tests/` baut die Firmware für den PC (g++ mit AddressSanitizer/UndefinedBehaviorSanitizer) gegen
-Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 22 Testreihen laufen – vom RSS-Parser bis zum
+Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 23 Testreihen laufen – vom RSS-Parser bis zum
 kompletten Verbund aus Master und zwei Slaves. Voraussetzung: Linux oder WSL mit g++, git und `timeout`.
 
 ```

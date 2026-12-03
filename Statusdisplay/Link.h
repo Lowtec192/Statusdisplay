@@ -47,6 +47,7 @@ struct SlaveInfo {                 // Master: gekoppelter Slave
   bool peer = false;               // als ESP-NOW-Peer eingetragen
   bool canUpd = false;             // Slave kann Firmware vom Master laden (ab v3.1)
   uint32_t build = 0;              // Build-Kennung (ab v3.2, 0 = aelter)
+  bool netUpd = false;             // Slave kann Firmware selbst von GitHub holen (ab v3.23)
   uint8_t mcu = MCU_ESP32C6;      // Chip laut Beacon (ab v3.22; aeltere Firmware gab es nur fuer den C6)
   // Firmware-Update
   uint32_t updT = 0;               // laeuft seit (0 = nicht)
@@ -130,6 +131,9 @@ public:
   void slaveDraw(Display& d, uint32_t now);
   void unpair();                   // Slave: Kopplung loesen
   bool updatePending() const { return updPending; }
+  // Slave: Master moechte, dass wir Version X selbst von GitHub holen (fwOnline.install im Sketch)
+  String takeNetUpdate() { String v = netUpdVer; netUpdVer = ""; return v; }
+  void netUpdateFailed(uint8_t e) { updResult = e; beaconT = 0; }   // Fehler im naechsten Beacon melden
   void sendSensor(const EnvReading& r);   // Slave: Messwerte an den Master
   // Master: Messwerte eines Slaves empfangen
   std::function<void(const String& serial, const EnvReading& r)> onSensor;
@@ -163,6 +167,7 @@ private:
   uint32_t fwToken = 0, fwTokenUntil = 0;
   // Slave: angefordertes Update
   bool updPending = false;
+  String netUpdVer;
   uint8_t updIp[4] = {0};
   uint16_t updPort = 80;
   uint32_t updToken = 0, updSize = 0;

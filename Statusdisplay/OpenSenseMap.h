@@ -36,6 +36,7 @@ public:
   void refresh() { force = true; }
   void stateJson(JsonObject o);
   bool enabled() const { return on && box.length() == 24; }
+  bool fetching() const { return busy; }   // Abruf laeuft (TLS belegt viel Speicher)
 
   // Hilfen (oeffentlich fuer Tests)
   static String boxFromInput(const String& s);       // ID aus Link/Text, "" = keine gefunden

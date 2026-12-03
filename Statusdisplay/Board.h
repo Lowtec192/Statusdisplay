@@ -42,6 +42,7 @@ struct BoardPin {
 #endif
 #define BOARD_NAME "XIAO ESP32-C6"
 #define BOARD_MCU MCU_ESP32C6
+#define BOARD_REL "c6"        // Kennung in release.json / Dateiname der Releases
 inline constexpr BoardPin BOARD_PINS[] = {
   {0, "D0"}, {1, "D1"}, {2, "D2"}, {21, "D3"}, {22, "D4"}, {23, "D5"},
   {16, "D6"}, {17, "D7"}, {19, "D8"}, {20, "D9"}, {18, "D10"},
@@ -70,6 +71,7 @@ inline constexpr BoardPin BOARD_PINS[] = {
 #endif
 #define BOARD_NAME "XIAO ESP32-S3"
 #define BOARD_MCU MCU_ESP32S3
+#define BOARD_REL "s3"
 inline constexpr BoardPin BOARD_PINS[] = {
   {1, "D0"}, {2, "D1"}, {3, "D2"}, {4, "D3"}, {5, "D4"}, {6, "D5"},
   {43, "D6"}, {44, "D7"}, {7, "D8"}, {8, "D9"}, {9, "D10"},

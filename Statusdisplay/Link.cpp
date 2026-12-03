@@ -1,5 +1,6 @@
 // Link.cpp - Verbund ueber ESP-NOW
 #include "Link.h"
+#include "OnlineUpdate.h"
 #include <cstddef>
 #include "Display.h"
 #include "config.h"
@@ -17,7 +18,7 @@
 
 Link verbund;
 
-enum : uint8_t { T_BEACON = 1, T_PAIR = 2, T_UNPAIR = 3, T_FRAME = 4, T_TEXT = 5, T_IDENT = 6, T_UPDATE = 7, T_SENSOR = 8, T_BEEP = 9 };
+enum : uint8_t { T_BEACON = 1, T_PAIR = 2, T_UNPAIR = 3, T_FRAME = 4, T_TEXT = 5, T_IDENT = 6, T_UPDATE = 7, T_SENSOR = 8, T_BEEP = 9, T_UPDNET = 10 };
 
 #pragma pack(push, 1)
 struct Hdr {
@@ -39,6 +40,7 @@ static const int BEACON_V31 = 14;               // Laenge in v3.1 (ohne build)
 static const int BEACON_V32 = 18;               // Laenge in v3.2-v3.6 (ohne led)
 static const int BEACON_V314 = 19;              // Laenge in v3.14-v3.21 (ohne chip)
 struct UpdBody { uint8_t ip[4]; uint16_t port; uint32_t token; uint32_t size; char fw[8]; };
+struct UpdNetBody { char fw[12]; };            // ab v3.23: "hol dir diese Version selbst von GitHub"
 struct SensBody { uint8_t chip, flags; float t, h, p, g; };   // flags: Bit0 T, 1 H, 2 P, 3 Gas
 struct PairBody { uint8_t force; };
 struct FrameBody { uint8_t bright, flags, n; };                      // + n*8 Byte Bild
@@ -349,7 +351,9 @@ void Link::handle(const uint8_t* src, const uint8_t* data, int len, int rssi, ui
     s.rssiSlave = bb.rssi;
     s.compat = compat;
     s.mcu = blen > BEACON_V314 && bb.mcu ? bb.mcu : MCU_ESP32C6;   // ohne Kennung: aeltere Firmware = C6
-    s.canUpd = blen >= BEACON_V31 && s.mcu == myMcu;    // eigene Firmware passt nur auf den gleichen Chip
+    s.netUpd = FwOnline::cmpVer(s.fw, "3.23") >= 0;       // holt sich Firmware selbst von GitHub
+    // gleicher Chip: Master liefert seine eigene Firmware; anderer Chip: nur online (eigene Datei je Chip)
+    s.canUpd = blen >= BEACON_V31 && (s.mcu == myMcu || (s.netUpd && strlen(FW_REPO)));
     s.build = blen >= BEACON_V32 ? bb.build : 0;
     // LED-Farbe stellt jeder Slave selbst ein (Hardware); nur im RAM, kommt mit jedem Beacon neu
     if (blen >= (int)sizeof(BeaconBody) && bb.led && ledColor(bb.led) == bb.led) s.led = bb.led;
@@ -404,6 +408,14 @@ void Link::handle(const uint8_t* src, const uint8_t* data, int len, int rssi, ui
     updSize = ub.size;
     updResult = 0;
     updPending = true;                              // laeuft in loop() (runUpdate), nicht im Funk-Callback
+    return;
+  }
+  if (h->type == T_UPDNET) {                        // Master: Version X von GitHub holen (eigene Datei je Chip)
+    if (blen < (int)sizeof(UpdNetBody)) return;
+    char v[13] = {0};
+    memcpy(v, body, 12);
+    netUpdVer = v;
+    updResult = 0;
     return;
   }
   lastRssi = rssi;
@@ -652,6 +664,8 @@ const char* Link::updErrText(uint8_t e) {
     case 3: return "Abbruch beim Schreiben";
     case 4: return "Pruefung fehlgeschlagen";
     case 9: return "keine Antwort vom Slave";
+    case OUPD_NET: case OUPD_NO_RELEASE: case OUPD_NO_FILE: case OUPD_SHA: case OUPD_TIME: case OUPD_BUSY:
+      return FwOnline::errText(e);
     default: return e ? "Fehler" : "";
   }
 }
@@ -669,16 +683,32 @@ String Link::update(const String& sIn) {
   int i = indexOf(s);
   if (i < 0) return "unbekannte Seriennummer";
   SlaveInfo& si = slaves[i];
-  if (si.everSeen && si.mcu != myMcu)
+  if (si.everSeen && si.mcu != myMcu && !si.netUpd)
     return String("Slave ist ein ") + mcuName(si.mcu) + ", der Master ein " + mcuName(myMcu) +
-           " - die Firmware passt nicht, den Slave per Browser mit seiner eigenen aktualisieren";
+           " - einmal per Browser mit seiner eigenen Firmware aktualisieren (ab 3.23 geht es dann online)";
   if (!si.canUpd && si.everSeen) return "Slave hat v" + si.fw + " - die kann das noch nicht, einmal per Browser aktualisieren";
   for (auto& x : slaves)                                    // immer nur einer gleichzeitig
     if (x.updT && &x != &si) { si.updQueued = true; return ""; }
   if (!online(si, millis())) { si.updQueued = true; return ""; }
+  uint32_t now = millis();
+  if (si.mcu != myMcu) {                                    // anderer Chip: Slave holt seine Datei von GitHub
+    if (!strlen(FW_REPO)) return "Online-Update ist aus (FW_REPO in config.h)";
+    UpdNetBody nb;
+    memset(&nb, 0, sizeof nb);
+    strncpy(nb.fw, FW_VERSION, sizeof nb.fw);
+    uint8_t d[3];
+    serialBytes(si.serial, d);
+    if (!send(si.mac, T_UPDNET, (uint8_t*)&nb, sizeof nb, d)) return "Funk: Senden fehlgeschlagen";
+    si.updT = now;
+    si.updTry = now;
+    si.updTarget = FW_VERSION;
+    si.updErr = 0;
+    si.updQueued = false;
+    Serial.printf("[link] %s (%s) holt %s von GitHub\n", si.serial.c_str(), mcuName(si.mcu), FW_VERSION);
+    return "";
+  }
   uint32_t size = ESP.getSketchSize();
   if (!size) return "eigene Firmware nicht lesbar";
-  uint32_t now = millis();
   if (!fwToken || (int32_t)(now - fwTokenUntil) > 0) fwToken = (uint32_t)random(1, 0x7FFFFFFF) ^ (now << 7);
   fwTokenUntil = now + 300000UL;
   UpdBody ub;
@@ -930,6 +960,7 @@ void Link::stateJson(JsonObject o, uint32_t now) {
       if (!s.compat) x["incompatible"] = true;
       x["can_update"] = s.canUpd;
       if (s.everSeen) x["chip"] = mcuName(s.mcu);
+      if (s.everSeen && s.mcu != myMcu && s.canUpd) x["via"] = "github";   // holt seine Datei selbst
       x["outdated"] = outdated(s);
       if (s.build) x["build"] = buildHex(s.build);
       if (s.updT) {

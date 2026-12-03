@@ -28,6 +28,7 @@
 #include "Sensor.h"
 #include "Beeper.h"
 #include "OpenSenseMap.h"
+#include "OnlineUpdate.h"
 #include <Preferences.h>
 #if WDT_SEC
 #include <esp_task_wdt.h>
@@ -125,6 +126,7 @@ void setup() {
   }
   rss.begin(&net);
   osm.begin();
+  fwOnline.load();                       // Online-Update (GitHub-Releases)
   osm.onValue = [](const String& k, const String& v, const String& label, uint32_t age) { app.putSensor(k, v, label, age); };
   osm.onBoxChange = []() { app.dropSensors("osm_"); };
   net.mqttEnabled = verbund.role != ROLE_SLAVE;   // Slave bekommt alles vom Master
@@ -231,10 +233,12 @@ void loop() {
   if (now - tNet >= 20) {
     tNet = now;
     net.loop();
+    // HTTPS-Abrufe nie gleichzeitig: TLS braucht viel Speicher
     if (verbund.role != ROLE_SLAVE)
-      rss.loop(!app.tickerRunning()); // neuer Abruf nur, wenn gerade kein Text laeuft
+      rss.loop(!app.tickerRunning() && !fwOnline.fetching()); // neuer Abruf nur, wenn gerade kein Text laeuft
     if (verbund.role != ROLE_SLAVE)
-      osm.loop(!rss.fetching());      // nicht gleichzeitig mit RSS: TLS braucht viel Speicher
+      osm.loop(!rss.fetching() && !fwOnline.fetching());
+    fwOnline.loop(now, !rss.fetching() && !osm.fetching());    // neue Firmware auf GitHub?
   }
   verbund.loop(now);
   env.loop(now);
@@ -268,6 +272,14 @@ void loop() {
     else rack.input(verbund.serial, env.last(), now);
   }
   if (verbund.updatePending()) verbund.runUpdate(disp);   // Slave: Firmware vom Master (Neustart bei Erfolg)
+  {
+    String v = verbund.takeNetUpdate();                   // Slave: Master sagt "hol dir Version X von GitHub"
+    if (v.length()) verbund.netUpdateFailed(fwOnline.install(disp, v));   // kehrt nur bei Fehler zurueck
+  }
+  if (!rss.fetching() && !osm.fetching() && !fwOnline.fetching()) {
+    String v = fwOnline.takeRequest();                    // Web-UI/REST: Online-Update dieses Geraets
+    if (v.length()) fwOnline.install(disp, v);
+  }
   if (verbund.role == ROLE_SLAVE) slaveUpdate(now);
   else app.update();
   if (g_testUntil) {                     // Testbild aus der Web-UI (Einstellungen -> Hardware)
