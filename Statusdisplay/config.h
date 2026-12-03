@@ -92,6 +92,9 @@ inline uint32_t msSince(uint32_t now, uint32_t t) { return (int32_t)(now - t) > 
 //             SVC_STATE -> nur Zustand: ok / warn / err
 //   timeout : Sekunden ohne Update -> Feld wird als "veraltet" markiert (0 = nie)
 enum SvcType { SVC_BAR, SVC_TEXT, SVC_STATE };
+inline const char* typeName(SvcType t) {
+  return t == SVC_BAR ? "bar" : t == SVC_TEXT ? "text" : "state";
+}
 
 struct ServiceDef {
   const char* key;
