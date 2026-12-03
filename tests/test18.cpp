@@ -5,6 +5,7 @@
 #include "Preferences.h"
 #include "esp_now.h"
 #include <iostream>
+#include <fstream>
 #include <random>
 
 static const uint8_t MMAC[6] = {0x24, 0x58, 0x7C, 0xA1, 0xB2, 0xC3};
@@ -397,7 +398,6 @@ int main() {
     dump("/tmp/ui/schedule.json", req("/api/schedule", HTTP_GET, ""));
     dump("/tmp/ui/icons.json", req("/api/icons", HTTP_GET, ""));
     dump("/tmp/ui/hw.json", req("/api/hw", HTTP_GET, ""));
-    dump("/tmp/ui/app.js", req("/app.js", HTTP_GET, ""));
     req("/api/ui", HTTP_POST, R"({"bg":true,"blur":2,"change":60})");
     dump("/tmp/ui/ui.json", req("/api/ui", HTTP_GET, ""));
     dump("/tmp/ui/beep.json", req("/api/beep", HTTP_GET, ""));
@@ -407,7 +407,14 @@ int main() {
     dump("/tmp/ui/sensor.json", req("/api/sensor", HTTP_GET, ""));
     JsonDocument d; sl.stateJson(d.to<JsonObject>(), millis()); std::string ss; serializeJson(d, ss);
     dump("/tmp/ui/link_slave.json", ss);
-    dump("/tmp/ui/index.html", INDEX_HTML); dump("/tmp/ui/settings.html", SETTINGS_HTML); dump("/tmp/ui/values.html", VALUES_HTML); dump("/tmp/ui/app.css", APP_CSS);
+    {                                                // Oberflaeche im Klartext aus web/ (das Geraet liefert sie gzip-gepackt)
+      std::string dir = __FILE__;
+      dir = dir.substr(0, dir.find_last_of('/') + 1) + "../web/";
+      for (const char* n : {"index.html", "settings.html", "values.html", "app.css", "app.js"}) {
+        std::ifstream f(dir + n, std::ios::binary);
+        dump((std::string("/tmp/ui/") + n).c_str(), std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>()));
+      }
+    }
   }
   std::cout << "Pakete gesamt: " << pktCount << ", tx=" << verbund.txCount << " err=" << verbund.txErr << "\n";
   std::cout << (fails ? "FEHLER: " : "ALLES OK ") << fails << "\n";

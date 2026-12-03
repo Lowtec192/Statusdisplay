@@ -40,6 +40,7 @@ public:
   void send(int c, const char* t, const String& b) { code = c; ctype = t; body = b.c_str(); }
   void send(int c, const char* t, const char* b) { code = c; ctype = t; body = b; }
   void send_P(int c, const char* t, const char* b) { send(c, t, b); }
+  void send_P(int c, const char* t, const char* b, size_t n) { code = c; ctype = t; body.assign(b, n); }
   size_t contentLen = 0; void setContentLength(size_t n) { contentLen = n; }
   void sendContent(const char* b, size_t n) { body.append(b, n); }
   std::map<std::string,std::string> hdrs; void sendHeader(const char* k, const char* v, bool = false) { hdrs[k] = v; }

@@ -5,7 +5,7 @@
 #include "Net.h"
 #include "Rss.h"
 #include "Screens.h"
-#include "WebPage.h"
+#include "WebAssets.h"         // Bedienoberflaeche aus web/, gzip (tools/build_web.py)
 #include "Icons.h"
 #include "Settings.h"
 #include "Schedule.h"
@@ -35,6 +35,12 @@ float g_loopLoad = 0;
 uint32_t g_testUntil = 0;
 static bool bodyJson(WebServer& srv, JsonDocument& doc);
 static String bodyRaw(WebServer& srv);
+
+// Seite/CSS/JS aus WebAssets.h: liegt gzip-gepackt im Flash, der Browser entpackt selbst
+static void sendAsset(const WebAsset& a) {
+  server.sendHeader("Content-Encoding", "gzip");
+  server.send_P(200, a.type, (const char*)a.data, a.len);
+}
 
 void WebUi::begin() {
   // ArduinoOTA: erscheint in der Arduino IDE unter Werkzeuge -> Port als Netzwerk-Port
@@ -212,24 +218,24 @@ void WebUi::startServer() {
       server.send(302, "text/plain", "");
       return;
     }
-    server.send_P(200, "text/html; charset=utf-8", INDEX_HTML);
+    sendAsset(INDEX_HTML);
   });
   server.on("/settings", HTTP_GET, [this]() {
     if (!auth()) return;
-    server.send_P(200, "text/html; charset=utf-8", SETTINGS_HTML);
+    sendAsset(SETTINGS_HTML);
   });
   server.on("/values", HTTP_GET, [this]() {          // Werte & Status (System, Sensoren, Empfangenes)
     if (!auth()) return;
-    server.send_P(200, "text/html; charset=utf-8", VALUES_HTML);
+    sendAsset(VALUES_HTML);
   });
   server.on("/favicon.ico", HTTP_GET, []() { server.send(204, "text/plain", ""); });
   server.on("/app.css", HTTP_GET, []() {
     server.sendHeader("Cache-Control", "max-age=600");
-    server.send_P(200, "text/css", APP_CSS);
+    sendAsset(APP_CSS);
   });
   server.on("/app.js", HTTP_GET, []() {                // gemeinsames Skript aller Seiten (Hintergrundbild)
     server.sendHeader("Cache-Control", "max-age=600");
-    server.send_P(200, "application/javascript", APP_JS);
+    sendAsset(APP_JS);
   });
   server.on("/api/ui", HTTP_GET, [this]() {            // Web-Oberflaeche: {"bg":true,"blur":2,"gray":false,"change":60,"trans":30}
     if (!auth()) return;

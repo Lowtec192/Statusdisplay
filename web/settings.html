@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="de"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Statusdisplay – Einstellungen</title><link rel="stylesheet" href="/app.css"><script src="/app.js" defer></script>
+</head><body>
+<div id="top"><header><h1>Statusdisplay</h1><span id="hdr"></span><nav class="nav"><a href="/" id="navA" title="Anzeige" aria-label="Anzeige"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="12" rx="2"/><path d="M8 20h8M12 16v4"/><path d="M6 10h.01M9 10h.01M12 10h.01M15 10h.01M18 10h.01"/></svg></a><a href="/values" title="Werte" aria-label="Werte"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 6-7"/></svg></a><a href="/settings" class="on" title="Einstellungen" aria-label="Einstellungen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></a></nav></header></div>
+<main>
+<nav class="sub" id="subnav"><a href="#netz" data-tab="netz">Netzwerk</a><a href="#hardware" data-tab="hardware">Hardware</a><a href="#verbund" data-tab="verbund">Verbund</a><a href="#slaves" data-tab="slaves">Slaves</a><a href="#zeitplan" data-tab="zeitplan">Zeitplan</a><a href="#icons" data-tab="icons">Icons</a><a href="#sicherheit" data-tab="sicherheit">Sicherheit</a><a href="#system" data-tab="system">System</a></nav>
+
+<section class="full" style="display:none" id="slavenote"><div class="warnbox" style="margin:0">
+ Dieses Gerät ist ein <b>Slave</b> im Verbund: Es zeigt nur, was der Master schickt. Dienste, RSS, Texte, Zeitplan und Szenen
+ stellst du am Master ein. Hier gibt es nur Netzwerk (WLAN), Hardware, Verbund, Sicherheit und System.</div></section>
+<section class="full" style="display:none" id="apnote"><div class="warnbox" style="margin:0">
+ Das Display ist noch nicht mit einem WLAN verbunden und hat einen eigenen Hotspot geöffnet.
+ Trage hier dein WLAN ein und tippe dann auf „Jetzt neu starten“ – danach verbindet es sich.</div></section>
+<section class="full" style="display:none" id="rsnote"><div class="warnbox" style="margin:0;display:flex;gap:12px;align-items:center;flex-wrap:wrap">
+ <span style="flex:1">Gespeichert – <b id="rsWhat"></b> wirkt erst nach einem Neustart.</span><button class="p" onclick="rebootNow()">Jetzt neu starten</button></div></section>
+<section id="secWlan" data-form data-tab="netz"><h2>WLAN</h2>
+ <label>Netzwerk (SSID)</label>
+ <div class="row" style="margin:0"><input type="text" id="ssid" style="flex:1" maxlength="32"><button onclick="scan()" id="scanBtn">Suchen</button></div>
+ <div class="netlist" id="nets"></div>
+ <label>Passwort</label><input type="password" id="pass" maxlength="63" autocomplete="new-password">
+ <label style="margin-top:6px"><input type="checkbox" id="open"> offenes Netz (ohne Passwort)</label>
+ <label>Gerätename</label><input type="text" id="host" maxlength="32">
+ <p class="muted" style="margin:4px 0 0">Erreichbar als <code id="hostinfo"></code>, auch als Netzwerk-Port in der Arduino IDE.</p>
+ <label>Antenne</label>
+ <div class="radio"><label><input type="radio" name="ant" id="antI"> intern (Chipantenne)</label>
+  <label><input type="radio" name="ant" id="antE"> extern (U.FL)</label></div>
+
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt nach einem Neustart. Leeres Passwortfeld = unverändert.</span><span class="state"></span><button class="p rsbtn" data-what="WLAN" onclick="rebootNow()" style="display:none">Jetzt neu starten</button></div>
+</section>
+<section id="secMqtt" class="noslave" data-form data-tab="netz"><h2>MQTT</h2>
+ <label>Server</label><input type="text" id="mh" placeholder="192.168.1.10">
+ <label>Port</label><input type="number" id="mp" min="1" max="65535">
+ <label>Benutzer</label><input type="text" id="mu" autocomplete="off">
+ <label>Passwort</label><input type="password" id="mw" autocomplete="new-password">
+ <label style="margin-top:6px"><input type="checkbox" id="mwclear"> ohne Passwort</label>
+ <label>Topic-Präfix</label><input type="text" id="mb">
+ <p class="muted" style="margin:4px 0 0">Werte z. B. an <code id="topicinfo"></code></p>
+
+ <div class="fsp"></div><div class="foot"><span class="hint muted">MQTT verbindet sich gleich neu. Leeres Passwortfeld = unverändert.</span><span class="state"></span></div>
+</section>
+<section id="secHw" data-form data-tab="hardware"><h2>Hardware</h2>
+ <div class="row" style="margin-top:0;gap:14px">
+  <label style="margin:0">Module <input type="number" id="hwMod" min="1" max="24" style="width:70px"></label><span class="muted" id="hwPx"></span>
+  <label style="margin:0">Drehung <select id="hwRot"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
+  <label style="margin:0" title="nur für die Vorschau in der Web-UI; ein Slave meldet sie an seinen Master">LED-Farbe <select id="hwLed"><option value="r">rot</option><option value="g">grün</option><option value="b">blau</option><option value="y">gelb</option><option value="w">weiß</option></select></label></div>
+ <div class="row"><span class="muted">Helligkeitsausgleich</span><input type="range" id="hwTrim" min="-8" max="8" step="1" style="flex:1;max-width:260px"><b id="hwTrimV" style="min-width:34px"></b><span class="muted" id="hwTrimI"></span></div>
+ <p class="muted" style="margin:4px 0 0">Wirkt auf jede Helligkeit dieses Geräts (Zeitplan, Automatik, von Hand) und gleicht die Lichtausbeute der LED-Farbe aus. Bei mehreren Displays an jedem Gerät so einstellen, dass alle gleich hell wirken. Wirkt sofort; unter Stufe 0 und über 15 geht es nicht.</p>
+ <div class="row"><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwMir"> spiegeln</label>
+  <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwRev"> Modulreihenfolge umdrehen</label></div>
+ <div class="row"><label style="margin:0">Summer <select id="hwBuz"><option value="-1">keiner</option><option value="0">D0 (GPIO 0)</option><option value="1">D1 (GPIO 1)</option><option value="2">D2 (GPIO 2)</option><option value="21">D3 (GPIO 21)</option><option value="22">D4 (GPIO 22)</option><option value="23">D5 (GPIO 23)</option><option value="16">D6 (GPIO 16)</option><option value="17">D7 (GPIO 17)</option><option value="19">D8 (GPIO 19)</option><option value="20">D9 (GPIO 20)</option><option value="18">D10 (GPIO 18)</option></select></label>
+  <label style="margin:0">Lautstärke <select id="hwVol"><option value="1">leise</option><option value="2">mittel</option><option value="3">laut</option></select></label>
+  <button onclick="beepTest()" data-live title="Ton über den gespeicherten Summer">Ton testen</button></div>
+ <p class="muted" id="hwUart" style="display:none;margin:6px 0 0;color:var(--warn)">GPIO 16/17 sind gerade die serielle Schnittstelle (in der Arduino IDE ist „USB CDC On Boot“ aus) – dort stören die Log-Ausgaben. Werkzeuge → USB CDC On Boot: Enabled und neu flashen.</p>
+ <div class="row"><button onclick="hwTest()" id="hwTBtn" data-live>Testbild 20 s</button><span class="muted" id="hwTInfo">Jedes Modul zeigt links oben einen Punkt und darunter seine Nummer, von links nach rechts 1, 2, 3 … Drehung/Spiegeln wie eingestellt.</span></div>
+ <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Pins (GPIO)</summary>
+  <div class="row" style="gap:10px"><label style="margin:0">SCK <input type="number" id="hw_sck" min="0" max="23" style="width:62px"></label><label style="margin:0">MOSI <input type="number" id="hw_mosi" min="0" max="23" style="width:62px"></label><label style="margin:0">CS <input type="number" id="hw_cs" min="0" max="23" style="width:62px"></label><label style="margin:0">SDA <input type="number" id="hw_sda" min="0" max="23" style="width:62px"></label><label style="margin:0">SCL <input type="number" id="hw_scl" min="0" max="23" style="width:62px"></label></div>
+  <p class="muted" style="margin:6px 0 0">SCK/MOSI/CS = MAX7219, SDA/SCL = Sensor. Am XIAO frei: GPIO 0, 1, 2, 16–23. Standard: <span id="hwDef"></span></p></details>
+ 
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Modulzahl und Pins wirken nach einem Neustart, der Rest (auch der Summer) sofort.</span><span class="state"></span><button onclick="hwReset()" data-live>Werkseinstellung</button><button class="p rsbtn" data-what="Hardware" onclick="rebootNow()" style="display:none">Jetzt neu starten</button></div>
+</section>
+<section id="secEnv" data-form data-tab="hardware"><h2>Rack-Sensor</h2>
+ <div class="kv" id="envLocal"></div>
+ <p class="muted" style="margin:8px 0 0">BME280, BMP280, BME680 oder BME688 an SDA/SCL (Pins siehe Hardware), Adresse 0x76 oder 0x77 – wird automatisch erkannt, auch nachträglich angesteckt. Die Messwerte stehen unter <a href="/values" style="color:var(--dim)">Werte</a> und bei den Diensten als Quelle.</p>
+ <div class="noslave"><label>Geruchsalarm (BME680/688)</label>
+  <div class="row" style="margin-top:2px"><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="envAl"> an</label>
+   <label style="margin:0">bei Abfall um <input type="number" id="envDrop" min="10" max="90" style="width:62px"> % unter den Normalwert</label></div>
+  <p class="muted" style="margin:6px 0 0">Riecht es verschmort, blinkt „Geruch im Rack: &lt;Name&gt;!“ auf den Displays mit Prio-Text und geht per MQTT an <code>statusdisplay/alarm</code>. Nach dem Start 10 min Einlaufzeit. Ersetzt keinen Rauchmelder.</p>
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort.</span><span class="state"></span><button onclick="envReset()" data-live title="Normalwerte verwerfen und neu lernen (10 min)">Neu lernen</button></div>
+ </div>
+</section>
+<section class="full noslave" id="secBeep" data-form data-tab="hardware"><h2>Beeper bei Störungen</h2>
+ <div class="row" style="margin-top:0"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpOn"> an</label><span class="muted" id="bpHw"></span></div>
+ <label>Piepen bei</label>
+ <div class="chk" style="margin-top:4px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpErr"> Dienst meldet Fehler („s“:„err“)</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpStale"> Dienst liefert keine Daten mehr (Timeout)</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpSmell"> Geruchsalarm</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpSlave"> Slave nicht erreichbar</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpMqtt"> MQTT länger als 2 min getrennt</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpPrio"> Prio-Text beginnt (kurzer Ton, ohne Quittieren)</label></div>
+ <div class="row"><label style="margin:0">Wiederholen, bis quittiert <select id="bpRep"><option value="0">nie</option><option value="5">alle 5 min</option><option value="15">alle 15 min</option><option value="30">alle 30 min</option><option value="60">jede Stunde</option></select></label></div>
+ <div class="chk" style="margin-top:8px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpQuiet"> stumm, solange das Display aus ist (Zeitplan / Aus) – außer Geruchsalarm</label><span id="bpSlRow"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpSlaves"> Slaves mit Summer piepen mit</label></span></div>
+ <p class="muted" style="margin:8px 0 0">Geruchsalarm piept alle 30 s. <b>Quittieren:</b> Knopf auf der Anzeige-Seite, BOOT-Taste kurz drücken, MQTT <code>cmd/beep</code> = <code>ack</code> oder REST <code>/api/beep?ack=1</code>. Offene Störungen gehen per MQTT an <code>statusdisplay/faults</code>.</p>
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort.</span><span class="state"></span><button onclick="beepTest()" data-live>Test</button></div>
+</section>
+<section class="full" id="secLink" data-form data-tab="verbund"><h2>Verbund – mehrere Displays per Funk</h2>
+ <div class="row" style="margin-top:0"><span class="muted">Seriennummer dieses Geräts</span><b class="key serial" id="lkSer">–</b>
+  <span class="muted" style="margin-left:10px">Rolle</span><div class="seg" id="lkRole"></div></div>
+ <label>Netzschlüssel (optional – bei allen Geräten eines Verbunds gleich)</label>
+ <input type="text" id="lkKey" maxlength="32" placeholder="leer = keiner" autocomplete="off">
+ <p class="muted" style="margin:6px 0 0">Ein Rollenwechsel startet das Gerät neu. Alle Geräte müssen im <b>selben WLAN</b> sein (gleicher Funkkanal).
+  Der Schlüssel trennt mehrere Verbünde voneinander, er verschlüsselt nicht.</p>
+ <div class="row" id="lkAutoRow" style="display:none"><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="lkAuto"> veraltete Slaves automatisch auf die Firmware des Masters bringen</label></div>
+ <div id="lkS" style="display:none;margin-top:12px"><div class="kv" id="lkSInfo"></div>
+  <div class="row" data-live><button onclick="lkUnpair()">Kopplung lösen</button><span class="muted">danach kann ein anderer Master das Gerät übernehmen</span></div></div>
+
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Ein Rollenwechsel startet das Gerät neu.</span><span class="state"></span></div>
+</section>
+<section class="full" id="secSlaves" style="display:none" data-tab="slaves"><h2>Slaves</h2>
+ <div id="lkM">
+    <div class="tw"><table class="lk" id="lkList"></table></div>
+  <div class="row"><button onclick="lkPost({action:'update_all'})" id="lkUAll" style="display:none">Alle veralteten Slaves aktualisieren</button></div>
+  <div class="row"><button onclick="lkSearch()" id="lkSBtn">Slaves suchen</button>
+   <span class="muted">Neues Gerät in seinen Einstellungen auf „Slave“ stellen – es zeigt dann „SLAVE &lt;Nummer&gt; - warte“ und erscheint hier.</span></div>
+  <div id="lkFound" style="display:none;margin-top:8px"><div class="tw"><table class="lk" id="lkFList"></table></div></div>
+ </div>
+ 
+</section>
+<section class="full noslave" id="secSched" data-form data-tab="zeitplan"><h2>Helligkeit &amp; Zeitplan</h2>
+ <div class="row" style="margin-top:0" id="sbase"><span class="muted">Grundhelligkeit (wenn keine Regel greift)</span>
+  <input type="range" id="sday" min="0" max="15" style="width:200px" oninput="$('sdayv').textContent=this.value"><b id="sdayv"></b></div>
+ <div class="tw" style="margin-top:10px"><table class="ed" id="rules"></table></div>
+ <p class="muted" id="sact" style="margin:8px 0 0"></p>
+ <div class="row"><button onclick="addRule()" id="addRuleBtn">+ Regel</button>
+  <label style="margin:0"><input type="checkbox" id="pwake"> Prio-Text schaltet das Display trotzdem ein</label></div>
+ <p class="muted" style="margin:8px 0 0">Überschneiden sich Regeln, gewinnt „aus“, sonst die unterste. „22:00 bis 06:00“ geht über Mitternacht,
+  dabei zählt der Starttag. Gleiche Uhrzeit bei von und bis = ganzer Tag.</p>
+ 
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort, kein Neustart.</span><span class="state"></span><button onclick="resetSched()" data-live>Werkseinstellung</button></div>
+</section>
+<section class="full noslave" id="secIcons" data-tab="icons"><h2>Icons</h2>
+ <div class="icwrap" data-live>
+  <div><p class="muted" style="margin:0 0 8px">Icon anklicken zum Bearbeiten. <span style="color:var(--acc)">●</span> = eigenes bzw. geändertes Icon.</p>
+   <div class="gal" id="gal"></div></div>
+  <div>
+   <div class="icgrid" id="icgrid"></div>
+   <div class="tools"><button onclick="icT('clear')" title="alles aus">Leeren</button><button onclick="icT('inv')">Invertieren</button>
+    <button onclick="icT('l')" title="nach links">←</button><button onclick="icT('r')" title="nach rechts">→</button>
+    <button onclick="icT('u')" title="nach oben">↑</button><button onclick="icT('d')" title="nach unten">↓</button>
+    <button onclick="icT('mh')" title="waagerecht spiegeln">⇋</button><button onclick="icT('mv')" title="senkrecht spiegeln">⇵</button></div>
+   <p class="muted" style="margin:8px 0 0" id="icinfo"></p>
+   <label>Name</label><input type="text" id="icname" maxlength="16" placeholder="z.B. feinstaub" style="width:293px">
+   <div class="row"><button onclick="icNew(true)">Neu</button>
+    <button onclick="icDel()" id="icdel">Löschen</button><span class="state"></span></div>
+  </div>
+ </div>
+</section>
+<section id="secAuth" data-form data-tab="sicherheit"><h2>Zugang</h2>
+ <label style="display:flex;gap:8px;align-items:center;margin-top:0;color:var(--txt)"><input type="checkbox" id="auOn"> Anmeldung verlangen (Benutzer/Passwort)</label>
+ <label>Benutzer</label><input type="text" id="auUser" maxlength="32" autocomplete="off">
+ <label>Neues Passwort</label><input type="password" id="auPass" maxlength="63" autocomplete="new-password">
+ <label>Passwort wiederholen</label><input type="password" id="auPass2" maxlength="63" autocomplete="new-password">
+ <p class="muted" style="margin:8px 0 0">Ohne Anmeldung sind Web-UI und REST-API für jeden im Netz offen. Ein Web-Passwort ab 8 Zeichen schützt auch den Setup-Hotspot.
+  <b>Zugang vergessen:</b> BOOT-Taste am XIAO im laufenden Betrieb 5 s halten → Benutzer/Passwort wieder wie in <code>config.h</code>.</p>
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort. Das Passwort für Uploads aus der Arduino IDE steht unter System → Firmware.</span><span class="state"></span></div>
+</section>
+<section class="noslave" id="secApi" data-tab="sicherheit"><h2>REST-API</h2>
+ <div class="row" style="margin-top:0"><span class="muted">API-Schlüssel</span><span class="key" id="akey">–</span>
+  <button onclick="apiKey('new')">Neu erzeugen</button><button onclick="apiKey('clear')" id="akeyDel">Entfernen</button>
+  <button onclick="copyKey()" id="akeyCopy">Kopieren</button></div>
+ <p class="muted" style="margin:8px 0 0">Zugriff mit Benutzer/Passwort der Web-UI oder mit dem Schlüssel als Header <code>X-API-Key</code> bzw. Parameter <code>?apikey=</code>.
+  Schreibende Aufrufe nehmen JSON im Body oder einfache Parameter, auch per GET. Alle Endpunkte: <a href="/api" target="_blank" style="color:var(--dim)">/api</a></p>
+ <pre class="ex" id="aex"></pre>
+</section>
+<section id="secFw" data-tab="system" data-form><h2>Firmware</h2>
+ <label style="margin-top:0">Datei hochladen</label>
+ <p class="muted" style="margin:2px 0 6px">Kompilierte .bin (Arduino IDE: Sketch → Kompilierte Binärdatei exportieren).</p>
+ <input type="file" id="fw" accept=".bin">
+ <div class="row"><button class="p" onclick="upload()">Hochladen</button></div>
+ <progress id="fp" value="0" max="100" style="display:none"></progress><p class="muted" id="fs"></p>
+ <label>Upload direkt aus der Arduino IDE (OTA)</label>
+ <label style="margin-top:4px;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="otaOn"> OTA aktiv</label>
+ <p class="muted" style="margin:4px 0 0">Das Gerät erscheint dann in der IDE unter Werkzeuge → Port als Netzwerk-Port <code id="otaHost"></code>.</p>
+ <label>OTA-Passwort</label><input type="password" id="otaPass" maxlength="63" autocomplete="new-password">
+ <label style="margin-top:6px"><input type="checkbox" id="otaClr"> ohne Passwort</label>
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort (nur „ohne Passwort“ braucht einen Neustart). Die Datei oben geht immer, auch ohne OTA.</span><span class="state"></span><button class="p rsbtn" data-what="OTA-Passwort" onclick="rebootNow()" style="display:none">Jetzt neu starten</button></div>
+</section>
+<section id="secSys" data-form data-tab="system"><h2>System</h2>
+ <div class="row" style="margin-top:0"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="syOn"> täglich neu starten um</label><input type="time" id="syAt"></div>
+ <div class="row"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="syDark"> nur, wenn das Display gerade aus ist (Zeitplan)</label></div>
+ <p class="muted" style="margin:6px 0 0">Hält das Gerät über Wochen frisch. Am besten eine Zeit wählen, in der das Display laut Zeitplan aus ist. Der Neustart dauert ein paar Sekunden, Einstellungen und Prio-Text bleiben erhalten.</p>
+ <label>Jetzt</label>
+ <div class="row" style="margin-top:2px" data-live><button onclick="reboot()">Neu starten</button><button onclick="factory()" title="WLAN, Gerätename, Antenne und MQTT auf config.h zurücksetzen">WLAN &amp; MQTT zurücksetzen</button></div>
+ <p class="muted" style="margin:6px 0 0">Status (Speicher, Temperatur, Laufzeit, letzter Neustart …) steht unter <a href="/values" style="color:var(--dim)">Werte</a>.</p>
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort.</span><span class="state"></span></div>
+</section>
+<section id="secUi" data-form data-tab="system"><h2>Oberfläche</h2>
+ <label style="margin-top:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="uiBg"> zufälliges Hintergrundbild (picsum.photos)</label>
+ <div class="row"><label style="margin:0">Neues Bild <select id="uiChg"><option value="0">bei jedem Seitenaufruf</option><option value="60">stündlich</option><option value="1440">täglich</option></select></label>
+  <label style="margin:0">Unschärfe <select id="uiBlur"><option value="0">aus</option><option value="2">leicht</option><option value="5">stark</option></select></label>
+  <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="uiGray"> schwarz-weiß</label></div>
+ <div class="row"><span class="muted">Transparenz</span><input type="range" id="uiTr" min="0" max="100" step="5" style="flex:1;max-width:260px"><b id="uiTrV" style="min-width:42px"></b></div>
+ <div class="row"><button onclick="uiNext()" id="uiNext" data-live>Anderes Bild</button>
+  <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="uiPin"> dieses Bild dauerhaft verwenden</label></div>
+ <p class="muted" style="margin:8px 0 0">Das Bild lädt dein Browser direkt von picsum.photos – dafür braucht er Internet, das Display selbst lädt nichts.
+  Ohne Internet bleibt der normale Hintergrund. „Stündlich“/„täglich“ zeigt auf allen Seiten und Geräten dasselbe Bild.</p>
+ <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort, für alle Browser.</span><span class="state"></span></div>
+</section>
+</main><footer class="credit">Statusdisplay · entwickelt von Lowtec zusammen mit Claude (Anthropic)</footer><div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+// ---- Automatisch speichern: jede Karte speichert kurz nach einer Aenderung selbst
+const AS={};
+async function postJ(u,b){const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
+ try{return await r.json()}catch(e){return{ok:false,msg:'HTTP '+r.status}}}
+function asReg(id,fn,ms){AS[id]={fn,ms:ms||700,t:0,busy:0,again:0,pend:0,err:0}}
+function asState(id,s,msg){const e=$(id);if(!e)return;e.classList.toggle('dirty',!!s&&s!=='ok');
+ const st=e.querySelector('.state');if(!st)return;clearTimeout(st._t);st.className='state'+(s?' s-'+s:'');
+ st.textContent=msg||{wait:'geändert …',busy:'speichert …',ok:'✓ gespeichert'}[s]||'';
+ if(s==='ok'&&!msg)st._t=setTimeout(()=>{st.textContent='';st.className='state'},2500)}
+function asTouch(id,now){const a=AS[id];if(!a)return;a.pend=1;asState(id,'wait');clearTimeout(a.t);a.t=setTimeout(()=>asRun(id),now?0:a.ms)}
+async function asRun(id){const a=AS[id];clearTimeout(a.t);if(a.busy){a.again=1;return}a.busy=1;a.pend=0;asState(id,'busy');let j;
+ try{j=await a.fn()}catch(e){j={ok:false,msg:String(e)}}
+ a.busy=0;if(a.again){a.again=0;return asRun(id)}
+ if(j==='skip'){a.err=0;asState(id,'');return}
+ a.err=j&&!j.ok?1:0;
+ if(a.err)asState(id,j.wait?'hint':'err',j.wait?j.msg:'nicht gespeichert: '+(j.msg||'Fehler'));else asState(id,'ok');
+ if(typeof asAfter==='function')asAfter(id,j||{ok:true})}
+async function asFlush(id){const a=AS[id];if(a&&a.pend)await asRun(id)}
+// Eingabe abgeschlossen (change: Feld verlassen, Enter, Auswahl, Haken) -> kurz danach speichern
+function asWire(id,skip){const e=$(id);if(e)e.addEventListener('change',ev=>{if(skip&&ev.target.closest(skip))return;asTouch(id)})}
+window.addEventListener('beforeunload',e=>{if(Object.values(AS).some(a=>a.pend||a.busy||a.err)){e.preventDefault();e.returnValue=''}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)Object.keys(AS).forEach(id=>{if(AS[id].pend)asRun(id)})});
+const LEDOPT=[['r','rot'],['g','grün'],['b','blau'],['y','gelb'],['w','weiß']],LEDCSS={r:'#ff3024',g:'#46ff64',b:'#4696ff',y:'#ffc428',w:'#ecf2ff'};
+function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';clearTimeout(e._t);e._t=setTimeout(()=>e.style.display='none',3500)}
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const dur=s=>s<60?s+' s':s<3600?Math.floor(s/60)+' min':s<86400?Math.floor(s/3600)+' h':Math.floor(s/86400)+' d';
+let cfg=null;
+// Nach dem Speichern: Hinweis "wirkt nach Neustart" (Karte + Banner oben)
+let curHost='',newHost='';
+function asAfter(id,j){if(j.pending!==undefined)rsShow(j.pending);
+ if(j.ok&&j.restart)asState(id,'ok','✓ gespeichert – wirkt nach dem Neustart');
+ if(j.ok&&j.hint)asState(id,'hint',j.hint);
+ if(j.ok&&j.wpass)asState(id,'hint','✓ gespeichert – Passwort fürs neue Netz nicht vergessen (sonst gilt das bisherige)')}
+function rsShow(p){$('rsnote').style.display=p?'':'none';$('rsWhat').textContent=p;
+ document.querySelectorAll('.rsbtn').forEach(b=>b.style.display=p&&p.includes(b.dataset.what)?'':'none')}
+async function rebootNow(){for(const id in AS)await asFlush(id);try{await fetch('/api/reboot',{method:'POST'})}catch(e){}
+ toast('Neustart … falls die Seite nicht wiederkommt: neue IP im Router nachsehen');
+ const h=newHost&&newHost!==curHost?newHost:'';setTimeout(()=>{location.href=h?'http://'+h+'.local/settings':location.href},12000)}
+function hdrInfo(i){$('hdr').textContent=i.ip?`${i.ssid} · ${i.rssi} dBm`:(i.ap?'Setup-Hotspot '+i.ap_name:'')}
+
+async function load(){const j=await (await fetch('/api/settings')).json();cfg=j.cfg;const i=j.info;
+ $('ssid').value=cfg.ssid;$('pass').value='';$('pass').placeholder=cfg.pass_set?'unverändert':'(kein Passwort)';$('open').checked=false;
+ $('host').value=cfg.host;$('antI').checked=!cfg.ext_ant;$('antE').checked=cfg.ext_ant;
+ $('mh').value=cfg.mqtt_host;$('mp').value=cfg.mqtt_port;$('mu').value=cfg.mqtt_user;$('mw').value='';
+ $('mw').placeholder=cfg.mqtt_pass_set?'unverändert':'(kein Passwort)';$('mwclear').checked=false;$('mb').value=cfg.mqtt_base;
+ curHost=cfg.host;rsShow(i.restart_pending||'');$('otaHost').textContent=cfg.host+' at '+(i.ip||'…');
+ upd();$('apnote').style.display=i.ap&&!i.ip?'block':'none';
+ hdrInfo(i);akey=cfg.api_key||'';apiEx()}
+function upd(){$('hostinfo').textContent='http://'+($('host').value||'…')+'.local';$('topicinfo').textContent=($('mb').value||'…')+'/svc/<Name>';
+ $('pass').disabled=$('open').checked;$('mw').disabled=$('mwclear').checked}
+['host','mb','open','mwclear'].forEach(k=>$(k).addEventListener('input',upd));
+async function scan(){$('scanBtn').disabled=true;$('scanBtn').textContent='sucht …';
+ await fetch('/api/scan',{method:'POST'});let j;
+ for(let k=0;k<25;k++){await new Promise(r=>setTimeout(r,600));j=await (await fetch('/api/scan')).json();if(!j.running)break}
+ $('scanBtn').disabled=false;$('scanBtn').textContent='Suchen';const l=$('nets');
+ if(!j||!j.nets.length){l.innerHTML='<div>keine Netze gefunden</div>';l.style.display='block';return}
+ j.nets.sort((a,b)=>b.rssi-a.rssi);
+ l.innerHTML=j.nets.map(n=>`<div data-s="${esc(n.ssid)}"><span>${esc(n.ssid)}${n.open?' (offen)':''}</span><span class="muted">${n.rssi} dBm</span></div>`).join('');
+ l.style.display='block';l.querySelectorAll('div[data-s]').forEach(d=>d.onclick=()=>{$('ssid').value=d.dataset.s;l.style.display='none';$('ssid').dispatchEvent(new Event('change',{bubbles:true}));$('pass').focus()})}
+async function send(body,okMsg){try{const j=await postJ('/api/settings',body);if(!j.ok){toast('Fehler: '+j.msg);return}
+ toast(okMsg);setTimeout(()=>{location.href='http://'+(body.host||cfg.host)+'.local/'},15000)}catch(e){toast('Fehler: '+e)}}
+async function saveWlan(){const b={ssid:$('ssid').value.trim(),host:$('host').value.trim(),ext_ant:$('antE').checked,restart:false};
+ if($('open').checked)b.pass_clear=true;else if($('pass').value)b.pass=$('pass').value;
+ const j=await postJ('/api/settings',b);
+ if(j.ok){if(b.pass){$('pass').value='';$('pass').placeholder='unverändert'}if(b.pass_clear)$('pass').placeholder='(kein Passwort)';
+  if(b.ssid!==cfg.ssid&&!b.pass&&!b.pass_clear)j.wpass=1;cfg.ssid=b.ssid;newHost=b.host}
+ return j}
+async function saveMqtt(){const b={mqtt_host:$('mh').value.trim(),mqtt_port:+$('mp').value,mqtt_user:$('mu').value,mqtt_base:$('mb').value.trim(),restart:false};
+ if($('mwclear').checked)b.mqtt_pass_clear=true;else if($('mw').value)b.mqtt_pass=$('mw').value;
+ const j=await postJ('/api/settings',b);
+ if(j.ok){if(b.mqtt_pass){$('mw').value='';$('mw').placeholder='unverändert'}if(b.mqtt_pass_clear)$('mw').placeholder='(kein Passwort)';cfg.mqtt_base=b.mqtt_base;apiEx()}
+ return j}
+function factory(){if(confirm('WLAN- und MQTT-Einstellungen auf die Werte aus config.h zurücksetzen?'))send({reset:true},'Zurückgesetzt – Neustart …')}
+async function reboot(){if(!confirm('Display neu starten?'))return;await fetch('/api/reboot',{method:'POST'});toast('Neustart …');setTimeout(()=>location.reload(),10000)}
+function upload(){const f=$('fw').files[0];if(!f){toast('Bitte .bin wählen');return}
+ const x=new XMLHttpRequest(),fd=new FormData();fd.append('firmware',f,f.name);
+ $('fp').style.display='block';$('fs').textContent='lade hoch …';
+ x.upload.onprogress=e=>{if(e.lengthComputable)$('fp').value=e.loaded*100/e.total};
+ x.onload=()=>{let j={};try{j=JSON.parse(x.responseText)}catch(e){}
+  if(x.status==200&&j.ok){$('fs').textContent='Fertig – Gerät startet neu …';setTimeout(()=>location.reload(),8000)}
+  else $('fs').textContent='Fehler: '+(j.msg||x.status)};
+ x.onerror=()=>$('fs').textContent='Verbindungsfehler';x.open('POST','/update');x.send(fd)}
+// ---- Zeitplan
+const DN=['Mo','Di','Mi','Do','Fr','Sa','So'];let rules=[],MAXR=8;
+let SACT=null;
+async function loadSched(){const j=await (await fetch('/api/schedule')).json();rules=j.rules;MAXR=j.max||8;
+ $('sday').value=j.day;$('sdayv').textContent=j.day;$('pwake').checked=j.prio_wake;SACT=j;drawRules()}
+// Gerade greifende Regel markieren (wertet das Display aus); waehrend ungespeicherter Aenderungen ausgeblendet
+function markSched(){if(!SACT)return;const a=SACT.active,ch=AS.secSched&&(AS.secSched.pend||AS.secSched.busy);
+ const rows=$('rules').rows;for(let i=1;i<rows.length;i++)rows[i].classList.toggle('cur',!ch&&a===i-1);
+ $('sbase').classList.toggle('curbase',!ch&&a<0);
+ $('sact').innerHTML=ch?'':a>=0?`<span style="color:var(--acc)">●</span> Gerade aktiv: <b>Regel ${a+1}</b> – ${SACT.active_off?'Display aus':'Helligkeit '+((SACT.rules[a]||{}).b??'')}`
+  :'<span style="color:var(--acc)">●</span> Gerade aktiv: <b>Grundhelligkeit</b> (keine Regel greift)'}
+async function schedPoll(force){if(!force&&(document.hidden||TAB!=='zeitplan'||(AS.secSched&&(AS.secSched.pend||AS.secSched.busy))))return;
+ try{const j=await (await fetch('/api/schedule')).json();SACT=j;markSched()}catch(e){}}
+setInterval(schedPoll,15000);
+function drawRules(){
+ $('rules').innerHTML='<tr><th style="width:44px">an</th><th>Tage</th><th>von</th><th>bis</th><th>Aktion</th><th></th><th></th></tr>'+
+ (rules.length?'':'<tr><td colspan="7" class="muted">Keine Regeln – das Display läuft immer mit der Grundhelligkeit.</td></tr>')+
+ rules.map((r,i)=>`<tr><td><label class="sw"><input type="checkbox" ${r.on?'checked':''} onchange="rules[${i}].on=this.checked"><i></i></label></td>
+  <td><div class="days">${DN.map((d,k)=>`<button class="${r.days&(1<<k)?'on':''}" onclick="rules[${i}].days^=${1<<k};drawRules();sd()">${d}</button>`).join('')}</div></td>
+  <td><input type="time" value="${r.from}" onchange="rules[${i}].from=this.value"></td>
+  <td><input type="time" value="${r.to}" onchange="rules[${i}].to=this.value"></td>
+  <td><select onchange="rules[${i}].act=this.value;drawRules()"><option value="dim" ${r.act==='dim'?'selected':''}>Helligkeit</option>
+   <option value="off" ${r.act==='off'?'selected':''}>Display aus</option></select></td>
+  <td>${r.act==='dim'?`<input class="b" type="number" min="0" max="15" value="${r.b}" onchange="rules[${i}].b=+this.value">`:''}</td>
+  <td style="white-space:nowrap"><button onclick="mvR(${i},-1)" ${i?'':'disabled'}>↑</button><button onclick="mvR(${i},1)" ${i<rules.length-1?'':'disabled'}>↓</button>
+  <button onclick="rules.splice(${i},1);drawRules();sd()">✕</button></td></tr>`).join('');
+ $('addRuleBtn').disabled=rules.length>=MAXR;markSched()}
+function mvR(i,d){const t=rules[i];rules[i]=rules[i+d];rules[i+d]=t;drawRules();sd()}
+function addRule(){rules.push({on:true,days:31,from:'08:00',to:'17:00',act:'off',b:0});drawRules();sd()}
+const sd=()=>asTouch('secSched');
+async function postSched(b){try{const j=await postJ('/api/schedule',b);if(j.ok){toast('Zeitplan zurückgesetzt');loadSched()}else toast('Fehler: '+j.msg)}catch(e){toast('Fehler: '+e)}}
+async function saveSched(){const j=await postJ('/api/schedule',{day:+$('sday').value,prio_wake:$('pwake').checked,rules});
+ if(j.ok)setTimeout(()=>schedPoll(true),500);return j}
+function resetSched(){if(confirm('Zeitplan auf die Werte aus config.h zurücksetzen?'))postSched({reset:true})}
+loadSched();
+// ---- REST-API
+let akey='';
+function apiEx(){const h='http://'+(cfg?cfg.host:'statusdisplay')+'.local',k=akey,q=k?'apikey='+k+'&':'',au=k?`-H "X-API-Key: ${k}" `:(AUON?`-u ${AUU}:PASSWORT `:'');
+ const mb=cfg?cfg.mqtt_base:'statusdisplay';
+ $('aex').textContent=
+`# Lauftext
+curl "${h}/api/text?${q}text=Waschmaschine%20fertig"
+# Prio-Text, blinkend  /  beenden
+curl "${h}/api/text?${q}text=Es%20klingelt&prio=1&blink=1"
+curl "${h}/api/cmd?${q}prio_clear=1"
+# eigener Prio-Text nur fuer ein Display (Name oder Seriennummer)  /  beenden  /  alle beenden
+curl "${h}/api/text?${q}text=Paket%20da&prio=1&zone=Flur"
+curl "${h}/api/cmd?${q}prio_clear=Flur"
+curl "${h}/api/cmd?${q}prio_clear=alle"
+# Dienst-Werte (wie MQTT ${mb}/svc/<Name>)
+curl -X POST ${au}-d "6200" ${h}/api/svc/pv
+curl "${h}/api/svc/server?${q}s=err"
+curl -X POST ${au}-H "Content-Type: application/json" -d '{"t":"21°"}' ${h}/api/svc/rack
+# Modus / Helligkeit (-1 = automatisch)
+curl "${h}/api/cmd?${q}mode=clock&brightness=5"
+# Zustand lesen
+curl ${au}${h}/api/state`;
+ $('akey').textContent=k||'keiner';$('akeyDel').disabled=!k;$('akeyCopy').disabled=!k}
+async function apiKey(a){if(a==='new'&&akey&&!confirm('Neuen Schlüssel erzeugen? Der alte wird ungültig.'))return;
+ if(a==='clear'&&!confirm('Schlüssel entfernen? Danach nur noch Zugriff mit Benutzer/Passwort.'))return;
+ const j=await (await fetch('/api/apikey',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:a})})).json();
+ if(j.ok){akey=j.api_key;apiEx();toast(a==='new'?'Neuer Schlüssel erzeugt':'Schlüssel entfernt')}else toast('Fehler: '+j.msg)}
+function copyKey(){const ok=()=>toast('Kopiert');if(navigator.clipboard&&window.isSecureContext)navigator.clipboard.writeText(akey).then(ok);
+ else{const r=document.createRange();r.selectNodeContents($('akey'));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);
+  try{document.execCommand('copy');ok()}catch(e){toast('Bitte markieren und kopieren')}}}
+// ---- Icon-Editor (8x8, Bit 7 = links)
+let IC={},ICU=[],ICB=[],ICMAX=32,icCur=[0,0,0,0,0,0,0,0],icSel='',paint=null;
+const r2b=r=>r.map(row=>[...row].reduce((a,c,x)=>a|(c==='#'?0x80>>x:0),0));
+const b2r=b=>b.map(v=>[...Array(8)].map((_,x)=>v&(0x80>>x)?'#':'.').join(''));
+const icW=b=>{const a=b.reduce((x,y)=>x|y,0);let w=0;for(let x=0;x<8;x++)if(a&(0x80>>x))w=x+1;return w};
+function icSvg(rows,px){let c='';rows.forEach((row,y)=>{for(let x=0;x<8;x++)if(row[x]==='#')c+=`<circle cx="${x+.5}" cy="${y+.5}" r=".42" fill="#a8ff3e"/>`});
+ return `<svg width="${px}" height="${px}" viewBox="0 0 8 8" style="background:#07080a;border-radius:4px">${c}</svg>`}
+async function loadIc(sel){const j=await (await fetch('/api/icons')).json();IC=j.icons;ICU=j.custom;ICB=j.builtin;ICMAX=j.max;
+ drawGal();if(sel&&IC[sel])icPick(sel);else if(!icSel)icNew()}
+function drawGal(){$('gal').innerHTML=Object.keys(IC).map(n=>`<button class="${n===icSel?'sel':''}" onclick="icPick('${n}')">${ICU.includes(n)?'<span class="cu"></span>':''}${icSvg(IC[n],34)}<span>${esc(n)}</span></button>`).join('')}
+async function icPick(n){await asFlush('secIcons');icSel=n;icCur=r2b(IC[n]);$('icname').value=n;drawGal();drawGrid()}
+async function icNew(focus){await asFlush('secIcons');icSel='';icCur=[0,0,0,0,0,0,0,0];$('icname').value='';drawGal();drawGrid();if(focus)$('icname').focus()}
+function drawGrid(){const w=icW(icCur);let h='';for(let y=0;y<8;y++)for(let x=0;x<8;x++)
+  h+=`<div data-x="${x}" data-y="${y}" class="${icCur[y]&(0x80>>x)?'on':''}${x<w?'':' wl'}"></div>`;
+ $('icgrid').innerHTML=h;const n=$('icname').value.trim(),cu=ICU.includes(n),bi=ICB.includes(n);
+ $('icinfo').innerHTML=`Breite ${w||1} px – zeichne linksbündig, die Breite zählt bis zur rechtesten LED. Vorschau: ${icSvg(b2r(icCur),24)}`;
+ const d=$('icdel');d.textContent=bi?'Original wiederherstellen':'Löschen';d.disabled=!cu}
+function setPx(el,v){if(!el||el.dataset.x===undefined)return;const x=+el.dataset.x,y=+el.dataset.y,m=0x80>>x;
+ const now=!!(icCur[y]&m);if(now===v)return;icCur[y]=v?icCur[y]|m:icCur[y]&~m;drawGrid();asTouch('secIcons')}
+const g=$('icgrid');
+g.addEventListener('contextmenu',e=>e.preventDefault());
+g.addEventListener('pointerdown',e=>{const el=e.target;if(el.dataset.x===undefined)return;e.preventDefault();
+ const on=!!(icCur[+el.dataset.y]&(0x80>>+el.dataset.x));paint=e.button===2?false:!on;setPx(el,paint)});
+g.addEventListener('pointermove',e=>{if(paint===null)return;setPx(document.elementFromPoint(e.clientX,e.clientY),paint)});
+window.addEventListener('pointerup',()=>paint=null);
+function icT(t){const c=icCur;let n=c.slice();const rv=v=>{let r=0;for(let i=0;i<8;i++)if(v&(1<<i))r|=0x80>>i;return r};
+ if(t==='clear')n=[0,0,0,0,0,0,0,0];else if(t==='inv')n=c.map(v=>~v&255);else if(t==='l')n=c.map(v=>(v<<1)&255);
+ else if(t==='r')n=c.map(v=>v>>1);else if(t==='u')n=[...c.slice(1),0];else if(t==='d')n=[0,...c.slice(0,7)];
+ else if(t==='mh'){const w=icW(c)||8;n=c.map(v=>(rv(v)<<(8-w))&255)}else if(t==='mv')n=c.slice().reverse();
+ icCur=n;drawGrid();asTouch('secIcons')}
+$('icname').addEventListener('input',drawGrid);
+// Icons speichern sich selbst: Pixel/Werkzeuge/Name aendern -> kurz danach gespeichert.
+// Ein eingebautes Icon wird dabei durch deine Version ersetzt ("Original wiederherstellen" holt es zurueck).
+async function icSave(){const n=$('icname').value.trim();if(!n)return{ok:false,wait:true,msg:'Namen eingeben – dann wird das Icon gespeichert'};
+ if(!IC[n]&&ICU.length>=ICMAX)return{ok:false,msg:'höchstens '+ICMAX+' eigene Icons'};
+ const rows=b2r(icCur),j=await postJ('/api/icons',{name:n,rows});
+ if(j.ok){IC[n]=rows;if(!ICU.includes(n))ICU.push(n);icSel=n;drawGal();drawGrid()}return j}
+asReg('secIcons',icSave,900);$('icname').addEventListener('change',()=>asTouch('secIcons'));
+async function icDel(){const n=$('icname').value.trim(),bi=ICB.includes(n);
+ if(!confirm(bi?`Original von „${n}“ wiederherstellen?`:`Icon „${n}“ löschen? Dienste damit zeigen dann ein Fragezeichen.`))return;
+ const j=await (await fetch('/api/icons',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:n,delete:true})})).json();
+ if(j.ok){toast(bi?'Original wiederhergestellt':'Icon gelöscht');if(bi)loadIc(n);else{icSel='';loadIc();icNew()}}else toast('Fehler: '+j.msg)}
+// ---- Verbund
+let LK=null,lkSel='solo',lkSearching=false;
+const ROLES=[['solo','Einzelgerät'],['master','Master'],['slave','Slave']];
+const sig=r=>r==null?'':`${r} dBm`;
+async function lkLoad(){if(document.hidden&&LK)return;try{LK=await (await fetch('/api/link')).json()}catch(e){return}
+ const first=!$('lkRole').dataset.init;if(first){lkSel=LK.role;$('lkKey').value=LK.key||'';$('lkRole').dataset.init=1}
+ $('lkSer').textContent=LK.serial;lkDrawRole();
+ const slave=LK.role==='slave';$('slavenote').style.display=slave?'':'none';
+ document.querySelectorAll('.noslave').forEach(e=>e.style.display=slave?'none':'');$('navA').style.display=slave?'none':'';
+ $('secSlaves').style.display=LK.role==='master'?'':'none';$('bpSlRow').style.display=LK.role==='master'?'':'none';$('lkAutoRow').style.display=LK.role==='master'?'':'none';tabsAvail();
+ $('lkS').style.display=slave?'':'none';
+ const typing=document.activeElement&&$('lkList').contains(document.activeElement)&&/INPUT|SELECT/.test(document.activeElement.tagName);
+ if(LK.role==='master'){
+  if(first)$('lkAuto').checked=!!LK.autoupd;$('lkUAll').style.display=LK.slaves.some(x=>x.fw&&x.fw!==LK.fw&&x.can_update&&!x.upd)?'':'none';
+  if(!typing)$('lkList').innerHTML='<tr><th>Name</th><th>Seriennr.</th><th>Breite</th><th title="Farbe der LED-Module – stellt jeder Slave selbst unter Einstellungen → Hardware ein">LED</th><th>Status</th><th>Empfang M / S</th><th>FW</th><th></th></tr>'+
+   (LK.slaves.length?'':'<tr><td colspan="8" class="muted">Noch keine Slaves – „Slaves suchen“.</td></tr>')+
+   LK.slaves.map((x,i)=>`<tr><td><input type="text" value="${esc(x.name)}" maxlength="24" style="min-width:120px" onchange="lkPost({action:'rename',serial:'${x.serial}',name:this.value})"></td>
+   <td class="serial">${x.serial}</td><td>${x.modules*8} px</td>
+   <td style="white-space:nowrap">${x.led?`<span class="ledc" style="background:${LEDCSS[x.led]}"></span>${LEDOPT.find(o=>o[0]===x.led)[1]}`:'<span class="muted" title="meldet der Slave ab Firmware 3.7">–</span>'}</td>
+   <td><span class="dot ${x.online?(x.paired?'ok':'warn'):'err'}"></span>${x.online?(x.paired?'verbunden':x.owner?'gehört zu '+x.owner:'koppelt …'):(x.age!=null?'weg seit '+x.age+' s':'nie gesehen')}${x.incompatible?' · andere Version':''}</td>
+   <td>${sig(x.rssi)}${x.rssi_slave?' / '+sig(x.rssi_slave):''}</td><td style="white-space:nowrap" title="${x.build?'Build '+esc(x.build):''}">${esc(x.fw||'')}${lkUpd(x)}</td>
+   <td style="white-space:nowrap"><button onclick="lkPost({action:'identify',serial:'${x.serial}'})" title="Display blinkt 6 s">Blinken</button>
+   <button onclick="lkPost({action:'move',serial:'${x.serial}',dir:-1})" ${i?'':'disabled'}>↑</button><button onclick="lkPost({action:'move',serial:'${x.serial}',dir:1})" ${i<LK.slaves.length-1?'':'disabled'}>↓</button>
+   ${x.owner?`<button onclick="lkAdd('${x.serial}',true)" title="vom anderen Master übernehmen">Übernehmen</button>`:''}
+   <button onclick="lkDel('${x.serial}')">✕</button></td></tr>`).join('');
+  const f=LK.found||[];$('lkFound').style.display=lkSearching?'':'none';
+  $('lkFList').innerHTML='<tr><th>gefunden</th><th>Breite</th><th>Empfang</th><th>FW</th><th>Status</th><th></th></tr>'+
+   (f.length?'':'<tr><td colspan="6" class="muted">sucht … (Slaves melden sich alle 2 s)</td></tr>')+
+   f.map(x=>`<tr><td class="serial">${x.serial}</td><td>${x.modules*8} px</td><td>${sig(x.rssi)}</td><td>${esc(x.fw||'')}</td>
+   <td>${x.other_net?'<span style="color:var(--warn)">anderer Netzschlüssel</span>':x.incompatible?'<span style="color:var(--err)">andere Version</span>':x.owner?'gehört zu '+x.owner:'frei'}</td>
+   <td style="white-space:nowrap"><button onclick="lkPost({action:'identify',serial:'${x.serial}'})">Blinken</button>
+   <button class="p" onclick="lkAdd('${x.serial}',${x.owner?'true':'false'})" ${x.other_net||x.incompatible||LK.slaves.length>=LK.max_slaves?'disabled':''}>${x.owner?'Übernehmen':'Hinzufügen'}</button></td></tr>`).join('')}
+ if(slave)$('lkSInfo').innerHTML=`<span>Master</span><span>${LK.master?`<span class="serial">${LK.master}</span>`:'noch keiner – im Master „Slaves suchen“'}</span>`+
+  `<span>Verbindung</span><span><span class="dot ${LK.connected?'ok':'err'}"></span>${LK.connected?'ok':LK.contact?'unterbrochen (Display aus)':'wartet auf den Master'}</span>`+
+  (LK.contact?`<span>Empfang</span><span>${sig(LK.rssi)} · letztes Paket vor ${LK.age} s</span>`:'')+`<span>WLAN-Kanal</span><span>${LK.channel||'–'}</span>`}
+// Firmware-Stand eines Slaves: aktuell / Knopf / laeuft / Fehler
+function lkUpd(x){if(!x.fw)return'';
+ if(x.upd==='running')return ` <span style="color:var(--warn)">→ ${esc(LK.fw)} läuft (${x.upd_s} s)</span>`;
+ if(x.upd==='queued')return ` <span class="muted">→ ${esc(LK.fw)} wartet</span>`;
+ let h=x.upd==='failed'?` <span style="color:var(--err)" title="${esc(x.upd_err||'')}">Update fehlgeschlagen</span>`:'';
+ if(!x.outdated)return h;
+ return h+(x.can_update?` <button onclick="lkPost({action:'update',serial:'${x.serial}'})" title="Firmware des Masters übertragen (v${esc(LK.fw)}, Build ${esc(LK.fw_build||'')})">${x.fw===LK.fw?'aktualisieren':'auf '+esc(LK.fw)}</button>`
+  :` <span class="muted" title="v${esc(x.fw)} kann noch keine Firmware vom Master laden">(einmal per Browser)</span>`)}
+function lkDrawRole(){$('lkRole').innerHTML=ROLES.map(([k,t])=>`<button class="${lkSel===k?'on':''}" onclick="lkPick('${k}')">${t}</button>`).join('')}
+function lkPick(k){if(k===lkSel)return;const prev=lkSel;lkSel=k;lkDrawRole();
+ if(k!==LK.role&&!confirm('Rolle wechseln? Das Gerät startet neu.')){lkSel=prev;lkDrawRole();return}
+ asTouch('secLink',true)}
+async function lkPost(b){try{const r=await fetch('/api/link',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();
+ toast(j.ok?(j.msg||'OK'):'Fehler: '+(j.msg||r.status));setTimeout(lkLoad,300);return j}catch(e){toast('Fehler: '+e)}}
+async function lkRole(){const k=$('lkKey').value.trim();
+ if(LK.role==='master'&&$('lkAuto').checked!==!!LK.autoupd){const j=await postJ('/api/link',{action:'autoupd',on:$('lkAuto').checked});if(!j.ok)return j;LK.autoupd=$('lkAuto').checked}
+ if(lkSel===LK.role&&k===(LK.key||''))return{ok:true};
+ const j=await postJ('/api/link',{action:'role',role:lkSel,key:k});
+ if(j.ok){LK.key=k;if(/Neustart/.test(j.msg||'')){toast('Rolle gewechselt – das Gerät startet neu');setTimeout(()=>location.reload(),9000)}}
+ return j}
+function lkSearch(){lkSearching=!lkSearching;$('lkSBtn').textContent=lkSearching?'Suche beenden':'Slaves suchen';lkLoad()}
+function lkAdd(s,force){if(force&&!confirm('Slave '+s+' gehört zu einem anderen Master. Übernehmen?'))return;lkPost({action:'add',serial:s,force})}
+function lkDel(s){if(confirm('Slave '+s+' entfernen? Er wird entkoppelt und wartet dann.'))lkPost({action:'remove',serial:s})}
+async function lkUnpair(){if(confirm('Kopplung zum Master lösen?'))lkPost({action:'unpair'})}
+lkLoad();setInterval(lkLoad,2000);
+// ---- Hardware
+const HWP=['sck','mosi','cs','sda','scl'];let HW=null;
+async function hwLoad(){try{HW=await (await fetch('/api/hw')).json()}catch(e){return}
+ $('hwMod').value=HW.modules;$('hwRot').value=HW.rotate;$('hwLed').value=HW.led||'r';$('hwBuz').value=HW.buzzer;$('hwVol').value=HW.volume;$('hwMir').checked=HW.mirror;$('hwRev').checked=HW.reverse;hwPx();
+ HWP.forEach(k=>$('hw_'+k).value=HW[k]);const d=HW.defaults;$('hwDef').textContent=HWP.map(k=>k.toUpperCase()+' '+d[k]).join(', ');
+ $('hwUart').style.display=HW.uart_pins?'':'none';$('hwTrim').value=HW.trim||0;hwTrimShow(HW.bright_now)}
+function hwTrimShow(now,hwv){const v=+$('hwTrim').value;$('hwTrimV').textContent=(v>0?'+':v<0?'−':'±')+Math.abs(v);
+ if(now==null){$('hwTrimI').textContent='';return}if(hwv==null)hwv=Math.max(0,Math.min(15,now+v));
+ $('hwTrimI').textContent=`gerade Stufe ${now}`+(v?` → ${hwv}`:'')}
+let hwTrT=0;
+$('hwTrim').addEventListener('input',()=>{hwTrimShow(HW&&HW.bright_now);clearTimeout(hwTrT);const v=+$('hwTrim').value;
+ hwTrT=setTimeout(async()=>{try{const j=await (await fetch('/api/hw',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'trim',trim:v})})).json();
+ if(j.ok){if(HW)HW.bright_now=j.bright_now;hwTrimShow(j.bright_now,j.bright_hw)}}catch(e){}},120)});
+function hwPx(){$('hwPx').textContent='= '+($('hwMod').value*8)+' × 8 Pixel'}
+$('hwMod').oninput=hwPx;
+function hwVals(){const b={modules:+$('hwMod').value,rotate:+$('hwRot').value,led:$('hwLed').value,mirror:$('hwMir').checked,reverse:$('hwRev').checked,buzzer:+$('hwBuz').value,volume:+$('hwVol').value,trim:+$('hwTrim').value};HWP.forEach(k=>b[k]=+$('hw_'+k).value);return b}
+async function hwPost(b){try{const r=await fetch('/api/hw',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();
+ toast(j.ok?(j.msg||'OK'):'Fehler: '+j.msg);if(j.ok&&/Neustart/.test(j.msg||''))setTimeout(()=>location.reload(),9000);return j}catch(e){toast('Fehler: '+e)}}
+let hwT=0;
+async function hwTest(){const v=hwVals();const j=await hwPost({action:'test',sec:20,rotate:v.rotate,mirror:v.mirror,reverse:v.reverse});
+ if(j&&j.ok){hwT=20;clearInterval(hwTest.iv);hwTest.iv=setInterval(()=>{hwT--;$('hwTBtn').textContent=hwT>0?`Testbild läuft (${hwT} s)`:'Testbild 20 s';if(hwT<=0)clearInterval(hwTest.iv)},1000)}}
+async function hwSave(){const v=hwVals();v.action='save';v.restart=false;const j=await postJ('/api/hw',v);
+ if(j.ok){hwT=0;clearInterval(hwTest.iv);$('hwTBtn').textContent='Testbild 20 s';HW=Object.assign(HW||{},v)}return j}
+async function hwReset(){if(confirm('Hardware auf die Werte aus config.h zurücksetzen? Das Gerät startet neu.'))hwPost({action:'reset'})}
+hwLoad();
+// ---- Zugang
+let AUU='admin',AUON=true;
+async function auLoad(){try{const j=await (await fetch('/api/auth')).json();AUU=j.user;AUON=j.enabled;
+ $('auOn').checked=j.enabled;$('auUser').value=j.user;$('auPass').value='';$('auPass2').value='';
+ $('auPass').placeholder=j.pass_set?'unverändert':'(keins)';
+ OTASET=!!j.ota_set;$('otaOn').checked=j.ota_on!==false;$('otaPass').value='';$('otaPass').placeholder=OTASET?'unverändert':'neues Passwort';$('otaClr').checked=!OTASET;
+ auUpd();otaUpd();apiEx()}catch(e){}}
+function auUpd(){const on=$('auOn').checked;['auUser','auPass','auPass2'].forEach(k=>$(k).disabled=!on)}
+$('auOn').addEventListener('change',auUpd);
+async function auSave(){const p=$('auPass').value,p2=$('auPass2').value;
+ if(p!==p2)return p2?{ok:false,msg:'die Passwörter stimmen nicht überein'}:{ok:false,wait:true,msg:'Passwort wiederholen – dann wird gespeichert'};
+ const b={enabled:$('auOn').checked,user:$('auUser').value.trim(),restart:false};if(p)b.pass=p;
+ if(!b.enabled&&AUON&&!confirm('Anmeldung ausschalten? Dann kommt jeder im Netz ohne Passwort an Web-UI und REST-API.')){$('auOn').checked=true;auUpd();return'skip'}
+ const j=await postJ('/api/auth',b);
+ if(j.ok){const re=b.enabled&&(p||b.user!==AUU||!AUON);AUU=b.user;AUON=b.enabled;
+  $('auPass').value='';$('auPass2').value='';if(p)$('auPass').placeholder='unverändert';
+  apiEx();if(re)toast('Gespeichert – der Browser fragt gleich nach den neuen Zugangsdaten')}
+ return j}
+auLoad();
+// ---- OTA (Upload aus der Arduino IDE) - gleiche Schnittstelle wie der Zugang
+function otaUpd(){const on=$('otaOn').checked;$('otaClr').disabled=!on;$('otaPass').disabled=!on||$('otaClr').checked}
+$('otaOn').addEventListener('change',otaUpd);$('otaClr').addEventListener('change',otaUpd);
+let OTASET=true;
+async function otaSave(){const b={ota_on:$('otaOn').checked,restart:false},clr=$('otaClr').checked;
+ if(clr){if(OTASET)b.ota_clear=true}else if($('otaPass').value)b.ota_pass=$('otaPass').value;
+ const j=await postJ('/api/auth',b);
+ if(j.ok){if(b.ota_pass){OTASET=true;$('otaPass').value='';$('otaPass').placeholder='unverändert'}
+  if(b.ota_clear){OTASET=false;$('otaPass').value='';$('otaPass').placeholder='neues Passwort'}
+  if(!clr&&!OTASET)j.hint='✓ gespeichert – Passwort eintragen, sonst bleibt OTA ohne Passwort'}
+ return j}
+// ---- Beeper
+const BPK=[['bpOn', 'on'], ['bpErr', 'svc_err'], ['bpStale', 'stale'], ['bpSmell', 'smell'], ['bpSlave', 'slave'], ['bpMqtt', 'mqtt'], ['bpPrio', 'prio'], ['bpQuiet', 'quiet'], ['bpSlaves', 'slaves']];
+async function bpLoad(){let j;try{j=await (await fetch('/api/beep')).json()}catch(e){return}
+ BPK.forEach(([i,k])=>$(i).checked=!!j[k]);$('bpRep').value=j.repeat;
+ $('bpHw').textContent=j.present?'':'– an diesem Gerät ist kein Summer eingestellt (Hardware). Slaves mit Summer piepen trotzdem.'}
+async function bpSave(){const b={repeat:+$('bpRep').value};BPK.forEach(([i,k])=>b[k]=$(i).checked);return postJ('/api/beep',b)}
+async function beepTest(){try{const r=await fetch('/api/beep',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"play":"fehler"}'});const j=await r.json();
+ toast(j.ok?'Piep! ('+(j.msg||'')+')':'Fehler: '+j.msg)}catch(e){toast('Fehler: '+e)}}
+bpLoad();
+// ---- System: taeglicher Neustart
+async function syLoad(){try{const j=await (await fetch('/api/sys')).json();$('syOn').checked=j.daily_on;$('syAt').value=j.daily_at;$('syDark').checked=j.daily_dark}catch(e){}}
+async function sySave(){if(!$('syAt').value)return{ok:false,wait:true,msg:'Uhrzeit eintragen'};
+ return postJ('/api/sys',{daily_on:$('syOn').checked,daily_at:$('syAt').value,daily_dark:$('syDark').checked})}
+syLoad();
+// ---- Oberflaeche: Hintergrundbild (das Laden selbst macht /app.js)
+function uiUpd(){const on=$('uiBg').checked;['uiBlur','uiGray','uiNext','uiTr','uiPin'].forEach(k=>$(k).disabled=!on);$('uiChg').disabled=!on||$('uiPin').checked}
+$('uiPin').addEventListener('change',uiUpd);
+// Anderes Bild: ein behaltenes Bild wird dabei wieder freigegeben
+function uiNext(){bgNext();if($('uiPin').checked){$('uiPin').checked=false;uiUpd();asTouch('secUi',true)}}
+// Schieber: Vorschau schon beim Ziehen, gespeichert wird beim Loslassen (change)
+$('uiTr').addEventListener('input',()=>{$('uiTrV').textContent=$('uiTr').value+' %';if(window.bgTrans)bgTrans($('uiTr').value)});
+async function uiLoad(){try{const j=await (await fetch('/api/ui')).json();$('uiBg').checked=j.bg;$('uiChg').value=j.change;$('uiBlur').value=j.blur;$('uiGray').checked=j.gray;$('uiTr').value=j.trans??30;$('uiTrV').textContent=$('uiTr').value+' %';$('uiPin').checked=!!j.pin;uiUpd()}catch(e){}}
+$('uiBg').addEventListener('change',uiUpd);
+async function uiSave(){const b={bg:$('uiBg').checked,change:+$('uiChg').value,blur:+$('uiBlur').value,gray:$('uiGray').checked,trans:+$('uiTr').value,
+  pin:$('uiPin').checked&&window.bgSeed?bgSeed():''};
+ const j=await postJ('/api/ui',b);if(j.ok&&window.bgApply)bgApply(b);return j}
+uiLoad();
+// ---- Rack-Sensor (Erkennung + Alarm-Einstellung; Messwerte siehe /values)
+async function envLoad(first){if(document.hidden&&!first)return;let j;try{j=await (await fetch('/api/rack')).json()}catch(e){return}
+ const l=j.local;$('envLocal').innerHTML=`<span>Sensor</span><span>${l.chip?esc(l.chip)+' an '+l.addr:`<span class="muted">keiner gefunden (SDA GPIO ${j.sda}, SCL GPIO ${j.scl})</span>`}</span>`;
+ if(first&&j.devices!==undefined){$('envAl').checked=j.alarm_on;$('envDrop').value=j.drop}}
+async function envSave(){return postJ('/api/rack',{alarm_on:$('envAl').checked,drop:+$('envDrop').value})}
+async function envReset(){await fetch('/api/rack',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"reset":true}'});toast('Lernt neu (10 min)')}
+envLoad(true);setInterval(envLoad,10000);
+// ---- Reiter: zeigt nur die Karten eines Bereichs; #reiter oder #secXyz (alte Links) in der Adresse waehlen ihn
+let TAB='netz';
+function tabShow(t,keep){const ok=[...document.querySelectorAll('#subnav a')].some(a=>a.dataset.tab===t&&!a.classList.contains('tabhide'));if(!ok)t='netz';TAB=t;
+ document.querySelectorAll('#subnav a').forEach(a=>a.classList.toggle('on',a.dataset.tab===t));
+ document.querySelectorAll('section[data-tab]').forEach(e=>e.classList.toggle('tabhide',e.dataset.tab!==t));
+ if(!keep)history.replaceState(null,'','#'+t)}
+// Reiter ohne sichtbare Karte (Slave / Einzelgeraet) ausblenden
+function tabsAvail(){document.querySelectorAll('#subnav a').forEach(a=>{const t=a.dataset.tab;
+  a.classList.toggle('tabhide',![...document.querySelectorAll(`section[data-tab="${t}"]`)].some(e=>e.style.display!=='none'))});
+ if(document.querySelector(`#subnav a[data-tab="${TAB}"].tabhide`))tabShow('netz',true)}
+function tabFromHash(){const h=location.hash.slice(1);const sec=h&&document.getElementById(h);
+ tabShow(sec&&sec.dataset&&sec.dataset.tab?sec.dataset.tab:(h||'netz'),!h)}
+document.querySelectorAll('#subnav a').forEach(a=>a.onclick=e=>{e.preventDefault();tabShow(a.dataset.tab);scrollTo(0,0)});
+window.addEventListener('hashchange',tabFromHash);
+tabFromHash();
+// Automatisch speichern: Karte -> Speicherfunktion (Wartezeit nach der letzten Aenderung in ms)
+[['secWlan',saveWlan,300],['secMqtt',saveMqtt,300],['secHw',hwSave],['secEnv',envSave],['secBeep',bpSave],['secLink',lkRole,300],
+ ['secSched',saveSched,900],['secAuth',auSave,300],['secSys',sySave],['secFw',otaSave,300],['secUi',uiSave,300]].forEach(([id,fn,ms])=>{asReg(id,fn,ms);asWire(id,'[data-live],#lkList,#lkFList,#lkFound,#nets,#fw')});
+load();loadIc();
+</script></body></html>

@@ -21,6 +21,8 @@ jobs:
       # AddressSanitizer vertraegt die hohe ASLR-Entropie neuer Runner-Kernel nicht
       - name: ASLR fuer ASan anpassen
         run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Oberflaeche (web/) und WebAssets.h passen zusammen
+        run: python3 tools/build_web.py --check
       - name: Host-Tests
         run: bash tests/run_tests.sh
       - name: Logs bei Fehlern

@@ -439,13 +439,13 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `Rss.h/.cpp` | mehrere RSS/Atom-Feeds, Abruf im Hintergrund-Task |
 | `OpenSenseMap.h/.cpp` | Messwerte einer senseBox von openSenseMap.org, Abruf im Hintergrund-Task |
 | `Web.h/.cpp` | Web-Server, REST-API (mit API-Schlüssel, CORS), Browser-Update, ArduinoOTA |
-| `WebPage.h` | Anzeige-, Werte- und Einstellungsseite, gemeinsames CSS und JS (Hintergrundbild) |
+| `WebAssets.h` | Bedienoberfläche gzip-gepackt, **erzeugt** aus `web/` (siehe unten) |
 | `Json.h` | bindet ArduinoJson ein und prüft die Versionen (ArduinoJson 7, Boardpaket 3+) |
 
 ## Für Entwickler: Host-Tests
 
 Der Ordner `tests/` baut die Firmware für den PC (g++ mit AddressSanitizer/UndefinedBehaviorSanitizer) gegen
-Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 17 Testreihen laufen – vom RSS-Parser bis zum
+Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 20 Testreihen laufen – vom RSS-Parser bis zum
 kompletten Verbund aus Master und zwei Slaves. Voraussetzung: Linux oder WSL mit g++, git und `timeout`.
 
 ```
@@ -453,9 +453,23 @@ bash tests/run_tests.sh           # alle Testreihen (rund 15 min)
 bash tests/run_tests.sh test18    # nur den Verbund-Test
 ```
 
-Beim ersten Lauf werden ArduinoJson 7.4.2 und PubSubClient 2.8 nach `tests/libs/` geholt. Den Aufbau der
+Beim ersten Lauf werden ArduinoJson 7.4.2 und PubSubClient 2.8 nach `tests/libs/` geholt. Bei jedem Push
+laufen die Host-Tests und ein Build für den XIAO ESP32-C6 auf GitHub (`.github/workflows/tests.yml`). Den Aufbau der
 Firmware auf Code-Ebene (Module, Programmablauf, Funkprotokoll, NVS, Autosave, Rezepte zum Erweitern) beschreibt
 das Entwicklerhandbuch.
+
+## Für Entwickler: Bedienoberfläche ändern
+
+Die Web-Seiten liegen im Klartext in `web/` (`index.html`, `settings.html`, `values.html`, `app.css`, `app.js`).
+Die Firmware enthält sie gzip-gepackt in `Statusdisplay/WebAssets.h` (119 kB → 40 kB), der Browser entpackt
+sie selbst. Nach jeder Änderung in `web/`:
+
+```
+python3 tools/build_web.py           # WebAssets.h neu erzeugen und mit einchecken
+```
+
+Die Arduino-IDE braucht nur den Ordner `Statusdisplay/`; `web/` und `tools/` liegen bewusst daneben. Auf GitHub
+prüft `python3 tools/build_web.py --check`, dass `WebAssets.h` zum Stand in `web/` passt.
 
 ## Helligkeit & Zeitplan
 

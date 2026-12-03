@@ -6,6 +6,7 @@
 #include "HTTPClient.h"
 #include "esp_now.h"
 #include <iostream>
+#include <fstream>
 #include <cmath>
 
 std::string screenAscii();
@@ -74,6 +75,14 @@ static void setupBme680(uint8_t addr, uint16_t gasAdc, uint8_t range) {
   d.regs[0x25] = 0x5A; d.regs[0x26] = 0x00;
   d.regs[0x2A] = gasAdc >> 2; d.regs[0x2B] = ((gasAdc & 3) << 6) | 0x30 | range;
   g_i2c[addr] = d;
+}
+
+// Quelltext der Oberflaeche (web/), fuer Inhaltspruefungen
+static std::string webFile(const char* name) {
+  std::string dir = __FILE__;
+  dir = dir.substr(0, dir.find_last_of('/') + 1);
+  std::ifstream f(dir + "../web/" + name, std::ios::binary);
+  return std::string((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
 }
 
 int main() {
@@ -278,9 +287,15 @@ int main() {
     req("/api/ui", HTTP_POST, R"({"pin":""})");
     CHECK(settings.uiPin == "", "festes Bild wieder freigegeben");
     std::string js = req("/app.js", HTTP_GET, "");
-    CHECK(server.ctype == "application/javascript" && js.find("picsum.photos") != std::string::npos, "/app.js liefert das Seitenskript");
-    CHECK(std::string(SETTINGS_HTML).find("src=\"/app.js\"") != std::string::npos && std::string(INDEX_HTML).find("src=\"/app.js\"") != std::string::npos &&
-          std::string(VALUES_HTML).find("src=\"/app.js\"") != std::string::npos, "alle drei Seiten binden /app.js ein");
+    CHECK(server.ctype == "application/javascript" && server.hdrs["Content-Encoding"] == "gzip" &&
+          js.size() == sizeof(APP_JS_GZ) && (uint8_t)js[0] == 0x1f && (uint8_t)js[1] == 0x8b, "/app.js kommt gzip-gepackt");
+    CHECK(webFile("app.js").find("picsum.photos") != std::string::npos, "app.js enthaelt das Seitenskript");
+    CHECK(webFile("settings.html").find("src=\"/app.js\"") != std::string::npos && webFile("index.html").find("src=\"/app.js\"") != std::string::npos &&
+          webFile("values.html").find("src=\"/app.js\"") != std::string::npos, "alle drei Seiten binden /app.js ein");
+    server.hdrs.clear();
+    std::string page = req("/settings", HTTP_GET, "");
+    CHECK(server.ctype == "text/html; charset=utf-8" && server.hdrs["Content-Encoding"] == "gzip" && page.size() == sizeof(SETTINGS_HTML_GZ) &&
+          page.size() < webFile("settings.html").size() / 2, "Einstellungsseite gzip, weniger als halb so gross");
   }
   // ---- Zugang
   std::cout << "GET /api/auth: " << req("/api/auth", HTTP_GET, "") << "\n";
