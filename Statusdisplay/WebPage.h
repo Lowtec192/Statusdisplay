@@ -266,7 +266,10 @@ function render(){const s=st,a=s.app,r=s.rss;
  if(master&&(!SC||(ZN&&ZN.length!==SCZ.length)))scLoad();if(SC)scMark(a.scene_step);
  const svRow=v=>
   `<tr class="${v.stale?'stale':''}"><td>${icoSvg(v.icon,16)} ${esc(v.key)}${v.src?` <span class="muted">← ${esc(v.src)}</span>`:''}</td><td>${esc(v.label)}</td>`+
-  `<td><span class="dot ${v.s||''}"></span>${v.stale?'veraltet':(v.s||'–')}</td><td>${dur(v.age)}</td></tr>`;
+  `<td>${svStat(v)}</td><td>${dur(v.age)}</td></tr>`;
+ // Status: eigener Zustand (ok/warn/err) wenn mitgeschickt, sonst ob der Wert noch frisch ankommt
+ const svStat=v=>v.stale?`<span class="dot"></span>${v.label==='--'?'kein Wert':'veraltet'}`:
+  v.s?`<span class="dot ${v.s}"></span>${{ok:'ok',warn:'Warnung',err:'Fehler'}[v.s]||esc(v.s)}`:'<span class="dot ok"></span>aktuell';
  $('svc').innerHTML='<tr><th>Dienst</th><th>Wert</th><th>Status</th><th>Alter</th></tr>'+[...new Set(a.services.map(v=>v.page||1))].sort((x,y)=>x-y).map(pg=>{const P=PAGES[pg-1]||{};return `<tr><td colspan="4" style="padding-top:10px"><b style="color:var(--acc);font-size:12px">SEITE ${pg}${P.name?' · '+esc(P.name):''}</b>`+`${P.on===false?' <span class="muted">(aus)</span>':''}${a.page===pg&&a.screen==='overview'?' <span class="muted">◀ wird gezeigt</span>':''}</td></tr>`+a.services.filter(v=>(v.page||1)===pg).map(svRow).join('')}).join('');
  if(!rssFilled){rf=r.feeds.map(f=>({name:f.name,url:f.url,enabled:f.enabled}));MAXF=r.max_feeds||6;
   $('ri').value=r.interval;$('rc').value=r.items;$('rp').value=r.per_cycle;drawFeeds();rssFilled=true}

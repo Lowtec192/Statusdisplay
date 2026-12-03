@@ -501,6 +501,10 @@ Per MQTT geht das auch: `statusdisplay/cmd/services` mit demselben JSON wie `POS
 Dienste lassen sich auf **bis zu 6 Seiten** verteilen (Spalte „Seite“ im Editor), höchstens 8 pro Seite und 24 insgesamt.
 Jede Seite teilt sich die 96 px selbst auf. Mit 2–3 Diensten pro Seite passen die Werte groß neben das Icon.
 
+**Status** in der Dienste-Tabelle der Hauptseite: Schickt eine Quelle selbst einen Zustand mit (`ok`, `warn`, `err`,
+`true`/`false` oder JSON `"s"`), steht dieser dort. Bei reinen Messwerten zeigt die Spalte, ob der Wert noch ankommt:
+„aktuell“, „veraltet“ (Timeout überschritten) oder „kein Wert“.
+
 - Unter „Seiten der Übersicht“ im Editor: **Name** (wird beim Wechsel kurz eingeblendet, z. B. „UMWELT“),
   **an/aus** für den Auto-Wechsel, dazu Anzeige- und Feldbreite pro Seite.
 - **Sekunden je Seite**, **Seitennamen einblenden**, **Ausrichtung der Werte** (rechts / mittig / am Icon) und
