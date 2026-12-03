@@ -7,10 +7,12 @@ Aufruf (nach jeder Aenderung in web/):
     python3 tools/build_web.py           # WebAssets.h neu schreiben
     python3 tools/build_web.py --check   # nur pruefen, ob WebAssets.h aktuell ist (CI)
 
-Die Ausgabe haengt nur vom Inhalt ab (gzip ohne Zeitstempel), ein unveraenderter
-Stand erzeugt also eine identische Datei.
+gzip ohne Zeitstempel: auf demselben Rechner ergibt ein unveraenderter Stand eine
+identische Datei. Andere zlib-Versionen packen evtl. byteweise anders, deshalb
+entpackt --check die Arrays aus WebAssets.h und vergleicht den Inhalt mit web/.
 """
 import gzip
+import re
 import sys
 from pathlib import Path
 
@@ -60,14 +62,39 @@ def render() -> str:
     return "\n".join(out)
 
 
+def check() -> list:
+    """Fehlerliste: entpackt jedes Array aus WebAssets.h und vergleicht mit web/."""
+    if not OUT.exists():
+        return ["WebAssets.h fehlt"]
+    text = OUT.read_text(encoding="utf-8")
+    errs = []
+    for name, fn, ctype in ASSETS:
+        m = re.search(r"static const uint8_t " + name + r"_GZ\[\] PROGMEM = \{(.*?)\};", text, re.S)
+        if not m:
+            errs.append(f"{name} fehlt")
+            continue
+        data = bytes(int(h, 16) for h in re.findall(r"0x([0-9a-f]{2})", m.group(1)))
+        try:
+            raw = gzip.decompress(data)
+        except OSError as e:
+            errs.append(f"{name}: kein gueltiges gzip ({e})")
+            continue
+        if raw != (WEB / fn).read_bytes():
+            errs.append(f"{name} passt nicht zu web/{fn}")
+        if f'static const WebAsset {name} = {{{name}_GZ, sizeof({name}_GZ), "{ctype}"}};' not in text:
+            errs.append(f"{name}: Eintrag/Content-Type fehlt")
+    return errs
+
+
 def main() -> int:
-    text = render()
     if "--check" in sys.argv:
-        if not OUT.exists() or OUT.read_text(encoding="utf-8") != text:
-            print("WebAssets.h ist nicht aktuell: python3 tools/build_web.py ausfuehren und mit einchecken")
+        errs = check()
+        if errs:
+            print("WebAssets.h ist nicht aktuell (" + "; ".join(errs) + "): python3 tools/build_web.py ausfuehren und mit einchecken")
             return 1
         print("WebAssets.h ist aktuell")
         return 0
+    text = render()
     OUT.write_text(text, encoding="utf-8", newline="\n")
     print(text.strip().splitlines()[-1].replace("// ", ""))
     return 0
