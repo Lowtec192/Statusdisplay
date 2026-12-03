@@ -2,7 +2,7 @@ name: Tests
 
 # Bei jedem Push und Pull Request: Host-Tests (Firmware fuer den PC mit Sanitizern gegen Attrappen)
 # und die echte Firmware fuer XIAO ESP32-C6 und XIAO ESP32-S3 uebersetzen.
-# Auf main zusaetzlich: gibt es zu FW_VERSION (config.h) noch kein Release, wird eines angelegt
+# Gebaut wird mit dem neuesten Boardpaket esp32 3.3.x. Auf main zusaetzlich: gibt es zu FW_VERSION (config.h) noch kein Release, wird eines angelegt
 # (.bin je Board fuers Browser-Update und *-full.bin fuers erste Flashen), danach die Flash-Seite
 # (flash/ -> GitHub Pages) mit dem neuesten Release aktualisiert.
 on:
@@ -62,7 +62,22 @@ jobs:
           arduino-cli config init
           arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
           arduino-cli core update-index
-          arduino-cli core install esp32:esp32
+          # neuestes 3.3.x (getestet); 4.x kompiliert auch, ist aber noch nicht im Langzeittest
+          core=$(arduino-cli core search esp32:esp32 --all --format json | python3 -c '
+          import json, re, sys
+          vs = set()
+          def walk(o):
+              if isinstance(o, dict):
+                  for k, v in o.items():
+                      if re.fullmatch(r"3\.3\.\d+", str(k)): vs.add(k)
+                      walk(v)
+              elif isinstance(o, list):
+                  for v in o: walk(v)
+              elif isinstance(o, str) and re.fullmatch(r"3\.3\.\d+", o): vs.add(o)
+          walk(json.load(sys.stdin))
+          print(max(vs, key=lambda v: tuple(map(int, v.split(".")))))')
+          echo "Boardpaket esp32 $core"
+          arduino-cli core install "esp32:esp32@$core"
           arduino-cli lib install "ArduinoJson@7.4.2" "PubSubClient@2.8"
           arduino-cli core list
       - name: Firmware uebersetzen

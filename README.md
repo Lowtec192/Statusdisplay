@@ -480,8 +480,8 @@ das Entwicklerhandbuch.
 
 ## Für Entwickler: Releases
 
-Bei jedem Push auf `main` baut GitHub die Firmware für beide Boards (`arduino-cli`, Boardpaket esp32 in der jeweils
-neuesten Version). Gibt es zur `FW_VERSION` aus `config.h` noch kein Release, legt der Workflow eines an
+Bei jedem Push auf `main` baut GitHub die Firmware für beide Boards (`arduino-cli`, Boardpaket esp32 im neuesten 3.3.x, wie getestet; nicht die
+4.x). Gibt es zur `FW_VERSION` aus `config.h` noch kein Release, legt der Workflow eines an
 (`v3.22` usw.) – mit `statusdisplay-<ver>-xiao-c6.bin` / `-s3.bin` (Browser-Update), `…-full.bin` (Vollbild ab
 0x0, ohne die Einstellungen zu überschreiben), `SHA256SUMS.txt` und `release.json` (Dateien, Größen, Prüfsummen).
 Ein neues Release gibt es also einfach durch Hochzählen von `FW_VERSION`. Anschließend wird die Flash-Seite
