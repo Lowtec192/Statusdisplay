@@ -3,16 +3,17 @@
 #include <Arduino.h>
 
 // ---------------------------------------------------------------- Hardware
-// Board: Pin-Tabelle, Beschriftung und Standardbelegung stehen in Board.h
-#define BOARD_XIAO_ESP32C6
+// Board: Pin-Tabelle, Beschriftung und Standardbelegung stehen in Board.h. Das Profil waehlt sich
+// selbst nach dem Board in der Arduino IDE (ESP32-C6 -> XIAO ESP32-C6, ESP32-S3 -> XIAO ESP32-S3).
+// Nur fuer ein eigenes Profil hier festlegen, z.B.:  #define BOARD_XIAO_ESP32S3
 #include "Board.h"
 // Standard-Pins (GPIO-Nummern) - kommen vom Board, hier bei Bedarf fest eintragen.
 // Im Betrieb in der Web-UI unter Einstellungen -> Hardware -> Pins aenderbar.
-#define PIN_SCK   BOARD_SCK   // MAX7219 CLK   (XIAO D8 = GPIO19)
-#define PIN_MOSI  BOARD_MOSI  // MAX7219 DIN   (XIAO D10 = GPIO18)
-#define PIN_CS    BOARD_CS    // MAX7219 CS    (XIAO D3 = GPIO21)
-#define PIN_SDA   BOARD_SDA   // I2C fuer BME280/BMP280/BME680 (XIAO D4 = GPIO22)
-#define PIN_SCL   BOARD_SCL   // (XIAO D5 = GPIO23)
+#define PIN_SCK   BOARD_SCK   // MAX7219 CLK   (XIAO D8; C6: GPIO19, S3: GPIO7)
+#define PIN_MOSI  BOARD_MOSI  // MAX7219 DIN   (XIAO D10; C6: GPIO18, S3: GPIO9)
+#define PIN_CS    BOARD_CS    // MAX7219 CS    (XIAO D3; C6: GPIO21, S3: GPIO4)
+#define PIN_SDA   BOARD_SDA   // I2C fuer BME280/BMP280/BME680 (XIAO D4)
+#define PIN_SCL   BOARD_SCL   // (XIAO D5)
 #define PIN_BUZZER -1         // passiver Summer (Piezo), z.B. 2 = D2; -1 = keiner (auch in der Web-UI einstellbar)
 #define BUZZER_VOL 2          // 1 leise, 2 mittel, 3 laut
 #define LED_COLOR 'r'         // Farbe der LED-Module fuer die Web-Vorschau: r rot, g gruen, b blau, y gelb, w weiss
@@ -26,6 +27,7 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 #define REVERSE   false       // Modulreihenfolge umdrehen
 
 // XIAO ESP32-C6: HF-Schalter (BOARD_RF_ENABLE = GPIO3) einschalten und Antenne waehlen (BOARD_RF_SELECT = GPIO14).
+// Beim XIAO ESP32-S3 gibt es nur U.FL, dort wirken beide Einstellungen nicht.
 // Noetig, wenn als Board "ESP32C6 Dev Module" gewaehlt ist (die XIAO-Boarddefinition macht es selbst).
 #define XIAO_RF_SWITCH  1
 #define EXT_ANTENNA     0         // 1 = externe Antenne (U.FL), 0 = Chipantenne
@@ -56,7 +58,7 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 // Zugang vergessen: BOOT-Taste am XIAO im Betrieb 5 s gedrueckt halten -> Login wieder wie oben.
 // (Nicht beim Einschalten druecken, dann startet der Bootloader.)  -1 = aus
 #define PIN_BOOT   BOARD_BOOT
-#define FW_VERSION "3.21"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
+#define FW_VERSION "3.22"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
 
 // Vergangene ms seit t. Liegt t "nach" now (t gerade frisch mit millis() gesetzt, now schon am Anfang
 // von loop() geholt), ist das 0 statt eines riesigen Werts durch den Unterlauf.

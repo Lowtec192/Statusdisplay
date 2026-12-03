@@ -47,6 +47,7 @@ struct SlaveInfo {                 // Master: gekoppelter Slave
   bool peer = false;               // als ESP-NOW-Peer eingetragen
   bool canUpd = false;             // Slave kann Firmware vom Master laden (ab v3.1)
   uint32_t build = 0;              // Build-Kennung (ab v3.2, 0 = aelter)
+  uint8_t mcu = MCU_ESP32C6;      // Chip laut Beacon (ab v3.22; aeltere Firmware gab es nur fuer den C6)
   // Firmware-Update
   uint32_t updT = 0;               // laeuft seit (0 = nicht)
   String updTarget;                // Zielversion
@@ -69,6 +70,7 @@ struct SeenUnit {                  // Master: per Beacon gefunden ("Slaves suche
   int8_t rssi;
   bool compat;
   bool sameNet;
+  uint8_t mcu;
   uint32_t t;
 };
 
@@ -110,9 +112,11 @@ public:
   // Firmware des Masters an Slaves geben (Slave laedt sie per WLAN vom Master)
   bool autoUpd = false;            // veraltete Slaves automatisch aktualisieren
   char myLed = LED_COLOR;          // eigene LED-Farbe (Hardware), geht im Beacon an den Master
+  uint8_t myMcu = BOARD_MCU;     // eigener Chip (Board.h), geht im Beacon an den Master
   String update(const String& serial);   // Fehlertext, leer = gestartet/eingereiht
   int updateAll();                 // alle veralteten einreihen, gibt Anzahl zurueck
-  bool outdated(const SlaveInfo& s) const { return s.fw.length() && (s.fw != FW_VERSION || s.build != fwBuild()); }
+  // Build-Kennung vergleichen nur bei gleichem Chip (die Firmware fuer den anderen Chip hat immer eine andere)
+  bool outdated(const SlaveInfo& s) const { return s.fw.length() && (s.fw != FW_VERSION || (s.mcu == myMcu && s.build != fwBuild())); }
   bool fwTokenOk(const String& t) const;
   static const char* updErrText(uint8_t e);
   int indexOf(const String& serial) const;

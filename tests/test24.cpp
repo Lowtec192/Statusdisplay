@@ -49,6 +49,9 @@ int main() {
   r = req("/api/hw", HTTP_POST, R"({"action":"save","buzzer":2,"restart":false})");
   CHECK(r.find("\"ok\":true") != std::string::npos && g_nvs["hw/buz"] == "2", "Summer an D2 gespeichert");
 
+  JsonDocument st; deserializeJson(st, req("/api/settings", HTTP_GET, ""));
+  CHECK(st["cfg"]["ant_select"] == true, "C6: Antennenwahl intern/extern bleibt");
+  CHECK(std::string(BOARD_NAME) == "XIAO ESP32-C6" && verbund.myMcu == MCU_ESP32C6, "Profil nach Chip gewaehlt: XIAO ESP32-C6, meldet ESP32-C6");
   std::cout << (fails ? "FEHLER " : "ALLES OK ") << fails << "\n";
   return fails ? 1 : 0;
 }

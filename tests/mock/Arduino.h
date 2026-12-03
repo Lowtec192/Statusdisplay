@@ -1,5 +1,9 @@
 // Minimal-Nachbildung der Arduino/ESP32-API fuer Host-Tests
 #pragma once
+// wie sdkconfig.h im Boardpaket: Standard C6, mit -DCONFIG_IDF_TARGET_ESP32S3 als S3 bauen
+#if !defined(CONFIG_IDF_TARGET_ESP32S3) && !defined(CONFIG_IDF_TARGET_ESP32C6)
+#define CONFIG_IDF_TARGET_ESP32C6 1
+#endif
 #include <cstdint>
 #include <cstring>
 #include <cstdio>

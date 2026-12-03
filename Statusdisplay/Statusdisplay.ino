@@ -1,8 +1,11 @@
-// Statusdisplay.ino - XIAO ESP32-C6 + 3x 4-fach MAX7219 (96x8)
+// Statusdisplay.ino - XIAO ESP32-C6 oder XIAO ESP32-S3 + 3x 4-fach MAX7219 (96x8)
 //
-// Board:      "ESP32C6 Dev Module" (esp32 by Espressif, Version 3.x)
-//             USB CDC On Boot: Enabled, Partition Scheme: Minimal SPIFFS (1.9MB APP with OTA)
-//             (oder "XIAO_ESP32C6", dort passt der Sketch aber nicht mehr in die OTA-Partition)
+// Board (esp32 by Espressif, Version 3.x) - die Pins passen sich selbst an (Board.h):
+//   XIAO ESP32-C6: "ESP32C6 Dev Module", USB CDC On Boot: Enabled,
+//                  Partition Scheme: Minimal SPIFFS (1.9MB APP with OTA)
+//                  (oder "XIAO_ESP32C6", dort passt der Sketch aber nicht mehr in die OTA-Partition)
+//   XIAO ESP32-S3: "XIAO_ESP32S3", USB CDC On Boot: Enabled, PSRAM: OPI PSRAM,
+//                  Partition Scheme: Default with spiffs (3MB APP) - Antenne (U.FL) anschrauben!
 // Bibliotheken (Bibliotheksverwalter):
 //   - PubSubClient  (Nick O'Leary)
 //   - ArduinoJson   (Benoit Blanchon, Version 7)

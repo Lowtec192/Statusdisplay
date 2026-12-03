@@ -39,6 +39,7 @@ static std::string req(const char* path, HTTPMethod method, const std::string& b
 }
 static bool fakeOldFw = false;          // Beacons von 112233 als "3.0" ausgeben
 static bool fakeV31 = false;            // Beacons von 112233 im v3.1-Format (ohne Build)
+static bool fakeV321 = false;           // Beacons von 112233 im v3.14-v3.21-Format (ohne Chip)
 static bool sawUpdate = false;
 static uint32_t updToken = 0;
 static uint32_t beaconBuild = 0, beaconLen = 0;   // so liest ein v3.2-v3.6-Master den Beacon (build ab Byte 14)
@@ -49,6 +50,7 @@ static void deliver() {
     if (p.data.size() > 3 && p.data[3] == 7) { sawUpdate = true; memcpy(&updToken, p.data.data() + 15 + 6, 4); }
     if (p.data.size() >= 15 + 18 && p.data[3] == 1 && memcmp(p.from, SMAC, 6) == 0) { memcpy(&beaconBuild, p.data.data() + 15 + 14, 4); beaconLen = p.data.size() - 15; }
     if (fakeV31 && p.data[3] == 1 && memcmp(p.from, SMAC, 6) == 0) p.data.resize(15 + 14);
+    if (fakeV321 && p.data[3] == 1 && memcmp(p.from, SMAC, 6) == 0) p.data.resize(15 + 19);
     if (fakeOldFw && p.data[3] == 1 && memcmp(p.from, SMAC, 6) == 0) memcpy(p.data.data() + 15 + 5, "3.0\0\0\0\0\0", 8);
     if (!deliverOn) continue;
     if (dropRate > 0 && std::uniform_real_distribution<double>(0, 1)(rng) < dropRate) continue;
@@ -235,7 +237,7 @@ int main() {
   // LED-Farbe: stellt jeder Slave selbst ein (Hardware) und meldet sie im Beacon
   CHECK(req("/api/link", HTTP_GET, "").find("\"led\":\"r\"") != std::string::npos, "Slaves melden ihre Farbe (ab Werk rot)");
   printf("Beacon: %u Byte, Build an Byte 14: %08x (eigener Build %08x)\n", (unsigned)beaconLen, (unsigned)beaconBuild, (unsigned)fwBuild());
-  CHECK(beaconLen == 19 && beaconBuild == fwBuild(), "Beacon: Build bleibt an Byte 14, die Farbe kommt hinten dran (aeltere Master lesen weiter richtig)");
+  CHECK(beaconLen == 20 && beaconBuild == fwBuild(), "Beacon: Build bleibt an Byte 14, Farbe und Chip kommen hinten dran (aeltere Master lesen weiter richtig)");
   {
     std::string st = req("/api/status", HTTP_GET, "");
     std::cout << "/api/status: " << st.size() << " Byte\n" << st.substr(st.find("\"faults")) << "\n";
@@ -382,7 +384,35 @@ int main() {
   { std::string lj = req("/api/link", HTTP_GET, "");
     size_t p = lj.find("\"serial\":\"112233\"");
     std::string row = lj.substr(p, lj.find('}', p) - p);
-    CHECK(row.find("\"outdated\":false") != std::string::npos && row.find("\"build\":") != std::string::npos, "gleicher Build -> aktuell, Build-Zeit sichtbar"); }
+    CHECK(row.find("\"outdated\":false") != std::string::npos && row.find("\"build\":") != std::string::npos, "gleicher Build -> aktuell, Build-Zeit sichtbar");
+    CHECK(row.find("\"chip\":\"ESP32-C6\"") != std::string::npos, "Slave meldet seinen Chip"); }
+  // Slave mit anderem Chip (XIAO ESP32-S3 an einem C6-Master): sichtbar, aber keine Firmware vom Master
+  auto slRow = [] { std::string lj = req("/api/link", HTTP_GET, ""); size_t p = lj.find("\"serial\":\"112233\"");
+                    return lj.substr(p, lj.find('}', p) - p); };
+  sl.myMcu = MCU_ESP32S3; run(2500);
+  { std::string row = slRow();
+    std::cout << "S3-Slave: " << row << "\n";
+    CHECK(row.find("\"chip\":\"ESP32-S3\"") != std::string::npos && row.find("\"can_update\":false") != std::string::npos,
+          "S3-Slave: Chip sichtbar, kein Update per Funk");
+    CHECK(row.find("\"outdated\":false") != std::string::npos, "S3-Slave mit gleicher Version gilt als aktuell (anderer Build ist normal)");
+    std::string r = req("/api/link", HTTP_POST, R"({"action":"update","serial":"112233"})");
+    std::cout << r << "\n";
+    CHECK(r.find("\"ok\":false") != std::string::npos && r.find("ESP32-S3") != std::string::npos, "Update an S3-Slave abgelehnt, Meldung nennt den Chip");
+    fakeOldFw = true; run(2500);
+    row = slRow();
+    CHECK(row.find("\"outdated\":true") != std::string::npos && row.find("\"can_update\":false") != std::string::npos,
+          "S3-Slave mit alter Version: veraltet, aber nicht per Funk");
+    std::string ua = req("/api/link", HTTP_POST, R"({"action":"update_all"})");
+    std::cout << ua << "\n";
+    sawUpdate = false; run(3000);
+    CHECK(!sawUpdate && slRow().find("\"upd\"") == std::string::npos, "\"alle aktualisieren\" laesst den S3-Slave aus");
+    fakeOldFw = false; }
+  sl.myMcu = MCU_ESP32C6;
+  fakeV321 = true; run(2500);
+  { std::string row = slRow();
+    CHECK(row.find("\"chip\":\"ESP32-C6\"") != std::string::npos && row.find("\"can_update\":true") != std::string::npos,
+          "v3.21-Slave ohne Chip-Kennung gilt als C6 und bleibt per Funk aktualisierbar"); }
+  fakeV321 = false; run(2500);
   // Antworten fuer den Browser-Test ablegen
   {
     auto dump = [](const char* f, const std::string& d) { FILE* fp = fopen(f, "w"); fwrite(d.data(), 1, d.size(), fp); fclose(fp); };

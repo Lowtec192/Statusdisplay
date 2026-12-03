@@ -23,9 +23,9 @@
  <label style="margin-top:6px"><input type="checkbox" id="open"> offenes Netz (ohne Passwort)</label>
  <label>Gerätename</label><input type="text" id="host" maxlength="32">
  <p class="muted" style="margin:4px 0 0">Erreichbar als <code id="hostinfo"></code>, auch als Netzwerk-Port in der Arduino IDE.</p>
- <label>Antenne</label>
+ <div id="antRow"><label>Antenne</label>
  <div class="radio"><label><input type="radio" name="ant" id="antI"> intern (Chipantenne)</label>
-  <label><input type="radio" name="ant" id="antE"> extern (U.FL)</label></div>
+  <label><input type="radio" name="ant" id="antE"> extern (U.FL)</label></div></div>
 
  <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt nach einem Neustart. Leeres Passwortfeld = unverändert.</span><span class="state"></span><button class="p rsbtn" data-what="WLAN" onclick="rebootNow()" style="display:none">Jetzt neu starten</button></div>
 </section>
@@ -227,7 +227,7 @@ function hdrInfo(i){$('hdr').textContent=i.ip?`${i.ssid} · ${i.rssi} dBm`:(i.ap
 
 async function load(){const j=await (await fetch('/api/settings')).json();cfg=j.cfg;const i=j.info;
  $('ssid').value=cfg.ssid;$('pass').value='';$('pass').placeholder=cfg.pass_set?'unverändert':'(kein Passwort)';$('open').checked=false;
- $('host').value=cfg.host;$('antI').checked=!cfg.ext_ant;$('antE').checked=cfg.ext_ant;
+ $('host').value=cfg.host;$('antI').checked=!cfg.ext_ant;$('antE').checked=cfg.ext_ant;$('antRow').style.display=cfg.ant_select===false?'none':'';
  $('mh').value=cfg.mqtt_host;$('mp').value=cfg.mqtt_port;$('mu').value=cfg.mqtt_user;$('mw').value='';
  $('mw').placeholder=cfg.mqtt_pass_set?'unverändert':'(kein Passwort)';$('mwclear').checked=false;$('mb').value=cfg.mqtt_base;
  curHost=cfg.host;rsShow(i.restart_pending||'');$('otaHost').textContent=cfg.host+' at '+(i.ip||'…');
@@ -394,7 +394,7 @@ async function lkLoad(){if(document.hidden&&LK)return;try{LK=await (await fetch(
    <td class="serial">${x.serial}</td><td>${x.modules*8} px</td>
    <td style="white-space:nowrap">${x.led?`<span class="ledc" style="background:${LEDCSS[x.led]}"></span>${LEDOPT.find(o=>o[0]===x.led)[1]}`:'<span class="muted" title="meldet der Slave ab Firmware 3.7">–</span>'}</td>
    <td><span class="dot ${x.online?(x.paired?'ok':'warn'):'err'}"></span>${x.online?(x.paired?'verbunden':x.owner?'gehört zu '+x.owner:'koppelt …'):(x.age!=null?'weg seit '+x.age+' s':'nie gesehen')}${x.incompatible?' · andere Version':''}</td>
-   <td>${sig(x.rssi)}${x.rssi_slave?' / '+sig(x.rssi_slave):''}</td><td style="white-space:nowrap" title="${x.build?'Build '+esc(x.build):''}">${esc(x.fw||'')}${lkUpd(x)}</td>
+   <td>${sig(x.rssi)}${x.rssi_slave?' / '+sig(x.rssi_slave):''}</td><td style="white-space:nowrap" title="${x.build?'Build '+esc(x.build):''}">${esc(x.fw||'')}${lkChip(x)}${lkUpd(x)}</td>
    <td style="white-space:nowrap"><button onclick="lkPost({action:'identify',serial:'${x.serial}'})" title="Display blinkt 6 s">Blinken</button>
    <button onclick="lkPost({action:'move',serial:'${x.serial}',dir:-1})" ${i?'':'disabled'}>↑</button><button onclick="lkPost({action:'move',serial:'${x.serial}',dir:1})" ${i<LK.slaves.length-1?'':'disabled'}>↓</button>
    ${x.owner?`<button onclick="lkAdd('${x.serial}',true)" title="vom anderen Master übernehmen">Übernehmen</button>`:''}
@@ -402,13 +402,15 @@ async function lkLoad(){if(document.hidden&&LK)return;try{LK=await (await fetch(
   const f=LK.found||[];$('lkFound').style.display=lkSearching?'':'none';
   $('lkFList').innerHTML='<tr><th>gefunden</th><th>Breite</th><th>Empfang</th><th>FW</th><th>Status</th><th></th></tr>'+
    (f.length?'':'<tr><td colspan="6" class="muted">sucht … (Slaves melden sich alle 2 s)</td></tr>')+
-   f.map(x=>`<tr><td class="serial">${x.serial}</td><td>${x.modules*8} px</td><td>${sig(x.rssi)}</td><td>${esc(x.fw||'')}</td>
+   f.map(x=>`<tr><td class="serial">${x.serial}</td><td>${x.modules*8} px</td><td>${sig(x.rssi)}</td><td>${esc(x.fw||'')}${lkChip(x)}</td>
    <td>${x.other_net?'<span style="color:var(--warn)">anderer Netzschlüssel</span>':x.incompatible?'<span style="color:var(--err)">andere Version</span>':x.owner?'gehört zu '+x.owner:'frei'}</td>
    <td style="white-space:nowrap"><button onclick="lkPost({action:'identify',serial:'${x.serial}'})">Blinken</button>
    <button class="p" onclick="lkAdd('${x.serial}',${x.owner?'true':'false'})" ${x.other_net||x.incompatible||LK.slaves.length>=LK.max_slaves?'disabled':''}>${x.owner?'Übernehmen':'Hinzufügen'}</button></td></tr>`).join('')}
  if(slave)$('lkSInfo').innerHTML=`<span>Master</span><span>${LK.master?`<span class="serial">${LK.master}</span>`:'noch keiner – im Master „Slaves suchen“'}</span>`+
   `<span>Verbindung</span><span><span class="dot ${LK.connected?'ok':'err'}"></span>${LK.connected?'ok':LK.contact?'unterbrochen (Display aus)':'wartet auf den Master'}</span>`+
   (LK.contact?`<span>Empfang</span><span>${sig(LK.rssi)} · letztes Paket vor ${LK.age} s</span>`:'')+`<span>WLAN-Kanal</span><span>${LK.channel||'–'}</span>`}
+// anderer Chip als der Master (z.B. S3-Slave am C6-Master): nur dann anzeigen
+function lkChip(x){return x.chip&&LK.chip&&x.chip!==LK.chip?` <span class="muted">· ${esc(x.chip)}</span>`:''}
 // Firmware-Stand eines Slaves: aktuell / Knopf / laeuft / Fehler
 function lkUpd(x){if(!x.fw)return'';
  if(x.upd==='running')return ` <span style="color:var(--warn)">→ ${esc(LK.fw)} läuft (${x.upd_s} s)</span>`;
@@ -416,6 +418,7 @@ function lkUpd(x){if(!x.fw)return'';
  let h=x.upd==='failed'?` <span style="color:var(--err)" title="${esc(x.upd_err||'')}">Update fehlgeschlagen</span>`:'';
  if(!x.outdated)return h;
  return h+(x.can_update?` <button onclick="lkPost({action:'update',serial:'${x.serial}'})" title="Firmware des Masters übertragen (v${esc(LK.fw)}, Build ${esc(LK.fw_build||'')})">${x.fw===LK.fw?'aktualisieren':'auf '+esc(LK.fw)}</button>`
+  :x.chip&&LK.chip&&x.chip!==LK.chip?` <span class="muted" title="Slave ist ein ${esc(x.chip)}, der Master ein ${esc(LK.chip)} – die Firmware des Masters passt nicht. Den Slave über seine eigene Web-UI mit der ${esc(x.chip)}-Firmware aktualisieren.">(anderer Chip – per Browser)</span>`
   :` <span class="muted" title="v${esc(x.fw)} kann noch keine Firmware vom Master laden">(einmal per Browser)</span>`)}
 function lkDrawRole(){$('lkRole').innerHTML=ROLES.map(([k,t])=>`<button class="${lkSel===k?'on':''}" onclick="lkPick('${k}')">${t}</button>`).join('')}
 function lkPick(k){if(k===lkSel)return;const prev=lkSel;lkSel=k;lkDrawRole();

@@ -30,12 +30,14 @@ struct Hdr {
   uint8_t seq;
 };
 // Neue Felder kommen immer HINTEN dazu: aeltere Geraete lesen nur, was sie kennen, und ignorieren den Rest.
-// upd ab v3.1, build ab v3.2, led ab v3.14 (v3.7-v3.13 hatten led versehentlich VOR build)
-struct BeaconBody { uint8_t modules; uint8_t owner[3]; int8_t rssi; char fw[8]; uint8_t upd; uint32_t build; char led; };
-static_assert(sizeof(BeaconBody) == 19 && offsetof(BeaconBody, build) == 14 && offsetof(BeaconBody, led) == 18, "Beacon-Layout");
+// upd ab v3.1, build ab v3.2, led ab v3.14 (v3.7-v3.13 hatten led versehentlich VOR build), mcu (Chip) ab v3.22
+struct BeaconBody { uint8_t modules; uint8_t owner[3]; int8_t rssi; char fw[8]; uint8_t upd; uint32_t build; char led; uint8_t mcu; };
+static_assert(sizeof(BeaconBody) == 20 && offsetof(BeaconBody, build) == 14 && offsetof(BeaconBody, led) == 18 &&
+              offsetof(BeaconBody, mcu) == 19, "Beacon-Layout");
 static const int BEACON_V30 = 13;               // Laenge in v3.0 (ohne upd)
 static const int BEACON_V31 = 14;               // Laenge in v3.1 (ohne build)
 static const int BEACON_V32 = 18;               // Laenge in v3.2-v3.6 (ohne led)
+static const int BEACON_V314 = 19;              // Laenge in v3.14-v3.21 (ohne chip)
 struct UpdBody { uint8_t ip[4]; uint16_t port; uint32_t token; uint32_t size; char fw[8]; };
 struct SensBody { uint8_t chip, flags; float t, h, p, g; };   // flags: Bit0 T, 1 H, 2 P, 3 Gas
 struct PairBody { uint8_t force; };
@@ -238,6 +240,7 @@ void Link::sendBeacon() {
   bb.upd = updResult;
   bb.led = myLed;
   bb.build = fwBuild();
+  bb.mcu = myMcu;
   send(BCAST, T_BEACON, (uint8_t*)&bb, sizeof bb, ALL3);
 }
 
@@ -321,6 +324,7 @@ void Link::handle(const uint8_t* src, const uint8_t* data, int len, int rssi, ui
       u->rssi = rssi;
       u->compat = compat;
       u->sameNet = sameNet;
+      u->mcu = blen > BEACON_V314 && bb.mcu ? bb.mcu : MCU_ESP32C6;
       u->t = now;
     }
     if (!compat || !sameNet) return;
@@ -344,7 +348,8 @@ void Link::handle(const uint8_t* src, const uint8_t* data, int len, int rssi, ui
     s.rssi = rssi;
     s.rssiSlave = bb.rssi;
     s.compat = compat;
-    s.canUpd = blen >= BEACON_V31;
+    s.mcu = blen > BEACON_V314 && bb.mcu ? bb.mcu : MCU_ESP32C6;   // ohne Kennung: aeltere Firmware = C6
+    s.canUpd = blen >= BEACON_V31 && s.mcu == myMcu;    // eigene Firmware passt nur auf den gleichen Chip
     s.build = blen >= BEACON_V32 ? bb.build : 0;
     // LED-Farbe stellt jeder Slave selbst ein (Hardware); nur im RAM, kommt mit jedem Beacon neu
     if (blen >= (int)sizeof(BeaconBody) && bb.led && ledColor(bb.led) == bb.led) s.led = bb.led;
@@ -664,6 +669,9 @@ String Link::update(const String& sIn) {
   int i = indexOf(s);
   if (i < 0) return "unbekannte Seriennummer";
   SlaveInfo& si = slaves[i];
+  if (si.everSeen && si.mcu != myMcu)
+    return String("Slave ist ein ") + mcuName(si.mcu) + ", der Master ein " + mcuName(myMcu) +
+           " - die Firmware passt nicht, den Slave per Browser mit seiner eigenen aktualisieren";
   if (!si.canUpd && si.everSeen) return "Slave hat v" + si.fw + " - die kann das noch nicht, einmal per Browser aktualisieren";
   for (auto& x : slaves)                                    // immer nur einer gleichzeitig
     if (x.updT && &x != &si) { si.updQueued = true; return ""; }
@@ -921,6 +929,7 @@ void Link::stateJson(JsonObject o, uint32_t now) {
       }
       if (!s.compat) x["incompatible"] = true;
       x["can_update"] = s.canUpd;
+      if (s.everSeen) x["chip"] = mcuName(s.mcu);
       x["outdated"] = outdated(s);
       if (s.build) x["build"] = buildHex(s.build);
       if (s.updT) {
@@ -945,9 +954,11 @@ void Link::stateJson(JsonObject o, uint32_t now) {
       if (u.owner.length()) x["owner"] = u.owner;
       if (!u.compat) x["incompatible"] = true;
       if (!u.sameNet) x["other_net"] = true;
+      x["chip"] = mcuName(u.mcu);
     }
     o["fw"] = FW_VERSION;
     o["fw_build"] = fwBuildText();
+    o["chip"] = mcuName(myMcu);
     o["autoupd"] = autoUpd;
   }
 }

@@ -217,6 +217,7 @@ void Settings::toJson(JsonObject o) const {
   o["pass_set"] = pass.length() > 0;
   o["host"] = host;
   o["ext_ant"] = extAnt;
+  o["ant_select"] = (bool)BOARD_ANT_SELECT;          // nur wenn das Board intern/extern umschalten kann
   o["mqtt_host"] = mqttHost;
   o["mqtt_port"] = mqttPort;
   o["mqtt_user"] = mqttUser;
