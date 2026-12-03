@@ -6,7 +6,15 @@ direkt die REST-API an, braucht kein MQTT und kein Skript, holt Anzeige, Störun
 als Datenpunkte und schickt Werte beliebiger Datenpunkte an die Dienste. Installation und Datenpunkte stehen in
 seiner eigenen README.
 
-## Einrichten
+## Schnellstart ohne Arduino IDE
+
+Fertige Firmware für beide Boards gibt es unter **Releases**. Am einfachsten geht das erste Aufspielen über die
+**Flash-Seite**: https://lowtec192.github.io/Statusdisplay/ – XIAO per USB-C anstecken, in Chrome oder Edge auf
+„Installieren“ klicken. Die Seite erkennt selbst, ob ein C6 oder S3 dran ist. Danach weiter mit dem Setup-Hotspot
+(siehe „Ersteinrichtung (WLAN)“). Spätere Updates: die `.bin` für dein Board im Browser unter Einstellungen → Firmware
+hochladen, der Master verteilt sie an seine Slaves.
+
+## Einrichten (mit Arduino IDE)
 
 1. **Board-Paket:** Boardverwalter → „esp32 by Espressif Systems“ **Version 3.3.x** oder 4.0 (3.3 getestet; mit 4.0 kompiliert es, der Langzeittest steht noch aus). Als Board
    **„ESP32C6 Dev Module“** wählen, nicht „XIAO_ESP32C6“, denn nur dort gibt es eine OTA-Partition, in die der Sketch passt. Einstellungen:
@@ -469,6 +477,15 @@ Beim ersten Lauf werden ArduinoJson 7.4.2 und PubSubClient 2.8 nach `tests/libs/
 laufen die Host-Tests und je ein Build für den XIAO ESP32-C6 und den XIAO ESP32-S3 auf GitHub (`.github/workflows/tests.yml`). Den Aufbau der
 Firmware auf Code-Ebene (Module, Programmablauf, Funkprotokoll, NVS, Autosave, Rezepte zum Erweitern) beschreibt
 das Entwicklerhandbuch.
+
+## Für Entwickler: Releases
+
+Bei jedem Push auf `main` baut GitHub die Firmware für beide Boards (`arduino-cli`, Boardpaket esp32 in der jeweils
+neuesten Version). Gibt es zur `FW_VERSION` aus `config.h` noch kein Release, legt der Workflow eines an
+(`v3.22` usw.) – mit `statusdisplay-<ver>-xiao-c6.bin` / `-s3.bin` (Browser-Update), `…-full.bin` (Vollbild ab
+0x0, ohne die Einstellungen zu überschreiben), `SHA256SUMS.txt` und `release.json` (Dateien, Größen, Prüfsummen).
+Ein neues Release gibt es also einfach durch Hochzählen von `FW_VERSION`. Anschließend wird die Flash-Seite
+(`flash/index.html`, ESP Web Tools) mit dem neuesten Release auf GitHub Pages ausgerollt.
 
 ## Für Entwickler: anderes Board
 

@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statusdisplay – Firmware installieren</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='5' fill='%23383e42'/%3E%3Cg fill='%237ac143'%3E%3Ccircle cx='8' cy='10' r='2.2'/%3E%3Ccircle cx='14' cy='10' r='2.2'/%3E%3Ccircle cx='20' cy='10' r='2.2'/%3E%3Ccircle cx='8' cy='16' r='2.2'/%3E%3Ccircle cx='20' cy='16' r='2.2'/%3E%3Ccircle cx='26' cy='16' r='2.2'/%3E%3Ccircle cx='14' cy='22' r='2.2'/%3E%3Ccircle cx='20' cy='22' r='2.2'/%3E%3Ccircle cx='26' cy='22' r='2.2'/%3E%3C/g%3E%3C/svg%3E">
+<script type="module" src="https://unpkg.com/esp-web-tools@10/dist/web/install-button.js?module"></script>
+<style>
+:root{--hdr:#383e42;--grn:#7ac143;--red:#d9534f;--link:#1d63b8;--txt:#333;--mut:#6b7277;--bg:#f4f5f6;--card:#fff;--line:#ddd;--side:#fff;--code:#eef0f2}
+:root[data-theme=dark]{--txt:#e3e6e8;--mut:#9aa2a8;--bg:#1e2224;--card:#272c2f;--line:#3a4044;--side:#272c2f;--link:#6aa7ef;--code:#33393d}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:15px/1.5 "Source Sans Pro","Segoe UI",system-ui,sans-serif;color:var(--txt);background:var(--bg)}
+a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
+code{background:var(--code);padding:1px 5px;border-radius:4px;font-size:.92em}
+header{height:56px;background:var(--hdr);border-bottom:3px solid var(--grn);display:flex;align-items:center;gap:12px;padding:0 18px;color:#fff}
+header .logo{width:30px;height:30px}
+header h1{font-size:17px;letter-spacing:.08em;margin:0;font-weight:600}
+header .sub{color:#b9c0c4;font-size:14px}
+header nav{margin-left:auto;display:flex;gap:6px;align-items:center}
+header nav a,header nav button{display:flex;align-items:center;gap:6px;color:#dfe3e5;background:none;border:0;font:inherit;font-size:14px;padding:7px 10px;border-radius:4px;cursor:pointer}
+header nav a:hover,header nav button:hover{background:rgba(255,255,255,.08);text-decoration:none}
+header svg{width:18px;height:18px}
+.wrap{display:flex;min-height:calc(100vh - 59px)}
+aside{width:210px;flex:none;background:var(--side);border-right:1px solid var(--line);display:flex;flex-direction:column}
+aside .dev{padding:16px 14px 6px;background:#fff;border-bottom:1px solid var(--line)}
+:root[data-theme=dark] aside .dev{margin:12px;border-radius:8px;border:0}
+aside .dev svg{width:100%;height:auto;display:block}
+aside .kv{padding:12px 14px;font-size:13.5px}
+aside .kv div{display:flex;justify-content:space-between;padding:3px 0;border-bottom:1px dashed var(--line)}
+aside .kv span:first-child{color:var(--mut)}
+aside .foot{margin-top:auto;background:var(--hdr);color:#cfd5d8;padding:12px 14px;font-size:13px}
+aside .foot b{color:#fff;font-weight:600}
+main{flex:1;padding:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:18px;align-content:start;max-width:1150px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:16px 18px}
+.card h2{font-size:16px;margin:0 0 10px;font-weight:600}
+.card.big{grid-column:1/-1;display:flex;gap:24px;align-items:center;flex-wrap:wrap}
+.ver{font-size:30px;font-weight:600;line-height:1.1}
+.ver small{display:block;font-size:13px;font-weight:400;color:var(--mut);margin-top:4px}
+.btn,esp-web-install-button button{background:var(--grn);color:#fff;border:0;border-radius:5px;font:inherit;font-weight:600;font-size:16px;padding:11px 22px;cursor:pointer;display:inline-flex;gap:8px;align-items:center}
+.btn:hover,esp-web-install-button button:hover{filter:brightness(1.06)}
+.btn svg{width:18px;height:18px}
+.warn{color:var(--red)}
+.muted{color:var(--mut)}
+ol,ul{margin:0;padding-left:20px}
+li{margin:4px 0}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--grn);margin-right:6px;vertical-align:1px}
+.dot.r{background:var(--red)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+td{padding:5px 4px;border-bottom:1px solid var(--line)}
+td:last-child{text-align:right;white-space:nowrap}
+/* solange ESP Web Tools noch nicht geladen ist, keine Hinweise zeigen */
+esp-web-install-button:not(:defined) [slot=unsupported],esp-web-install-button:not(:defined) [slot=not-allowed]{display:none}
+@media(max-width:760px){aside{display:none}main{padding:12px}header .sub{display:none}}
+</style>
+</head>
+<body>
+<header>
+ <svg class="logo" viewBox="0 0 32 32"><rect width="32" height="32" rx="5" fill="#2c3134"/><g fill="#7ac143"><circle cx="8" cy="10" r="2.2"/><circle cx="14" cy="10" r="2.2"/><circle cx="20" cy="10" r="2.2"/><circle cx="8" cy="16" r="2.2"/><circle cx="20" cy="16" r="2.2"/><circle cx="26" cy="16" r="2.2"/><circle cx="14" cy="22" r="2.2"/><circle cx="20" cy="22" r="2.2"/><circle cx="26" cy="22" r="2.2"/></g></svg>
+ <h1>STATUSDISPLAY</h1><span class="sub">Firmware installieren</span>
+ <nav>
+  <a href="https://github.com/Lowtec192/Statusdisplay" title="Quellcode auf GitHub"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></svg>Quellcode</a>
+  <a href="https://github.com/Lowtec192/Statusdisplay/releases" title="alle Versionen"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>Releases</a>
+  <button id="theme" title="Hell / Dunkel" aria-label="Hell / Dunkel"><svg id="thIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></svg></button>
+ </nav>
+</header>
+<div class="wrap">
+<aside>
+ <div class="dev">
+  <!-- XIAO und Matrix, schematisch -->
+  <svg viewBox="0 0 180 120">
+   <rect x="2" y="6" width="176" height="44" rx="3" fill="#1b1e20"/>
+   <g fill="#d9534f" id="mx"></g>
+   <rect x="62" y="70" width="56" height="44" rx="4" fill="#2b2f6b"/>
+   <rect x="80" y="64" width="20" height="10" rx="2" fill="#a9aeb2"/>
+   <rect x="72" y="80" width="24" height="24" rx="2" fill="#c9ccce"/>
+   <g fill="#e2b33c"><circle cx="66" cy="78" r="2"/><circle cx="66" cy="88" r="2"/><circle cx="66" cy="98" r="2"/><circle cx="66" cy="108" r="2"/><circle cx="114" cy="78" r="2"/><circle cx="114" cy="88" r="2"/><circle cx="114" cy="98" r="2"/><circle cx="114" cy="108" r="2"/></g>
+   <path d="M114 78 C140 78 150 62 150 50" stroke="#7ac143" stroke-width="1.6" fill="none"/>
+   <path d="M114 88 C146 88 160 64 160 50" stroke="#7ac143" stroke-width="1.6" fill="none"/>
+   <path d="M66 98 C40 98 30 66 30 50" stroke="#7ac143" stroke-width="1.6" fill="none"/>
+  </svg>
+ </div>
+ <div class="kv">
+  <div><span>Version</span><span id="sVer">–</span></div>
+  <div><span>Boards</span><span>C6 · S3</span></div>
+  <div><span>Anzeige</span><span>MAX7219</span></div>
+  <div><span>Anschluss</span><span>USB-C</span></div>
+ </div>
+ <div class="foot"><b>Browser</b><br><span id="sBrowser">wird geprüft …</span></div>
+</aside>
+<main>
+ <section class="card big">
+  <div class="ver"><span id="ver">–</span><small id="verSub">aktuelle Firmware</small></div>
+  <esp-web-install-button manifest="manifest.json" id="inst">
+   <button slot="activate"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>Installieren</button>
+   <span slot="unsupported" class="warn">Dieser Browser kann keine USB-Geräte ansprechen. Bitte Chrome oder Edge am PC/Mac nehmen.</span>
+   <span slot="not-allowed" class="warn">Nur über HTTPS möglich – bitte die Seite über https:// öffnen.</span>
+  </esp-web-install-button>
+  <div class="muted" style="flex:1;min-width:240px">Erkennt selbst, ob ein <b>XIAO ESP32-C6</b> oder ein <b>XIAO ESP32-S3</b> angesteckt ist, und spielt die passende Firmware auf. Dauert rund eine Minute.</div>
+ </section>
+
+ <section class="card">
+  <h2>So geht's</h2>
+  <ol>
+   <li>XIAO per USB-C an den Rechner stecken (Datenkabel, kein reines Ladekabel).</li>
+   <li><b>Installieren</b> klicken und im Fenster den Anschluss wählen (meist „USB JTAG/serial debug unit“).</li>
+   <li>Bei einem neuen Gerät „Gerät löschen“ bestätigen. Bei einem eingerichteten Gerät <b>nicht</b> löschen, dann bleiben WLAN und Einstellungen erhalten.</li>
+   <li>Warten, bis „Installation abgeschlossen“ kommt – fertig.</li>
+  </ol>
+ </section>
+
+ <section class="card">
+  <h2>Danach: WLAN einrichten</h2>
+  <ol>
+   <li>Das Display zeigt den Hotspot <code>Statusdisplay-Setup-XXXX</code>.</li>
+   <li>Mit dem Handy verbinden, Passwort <code>statusdisplay</code>.</li>
+   <li>Die Einrichtungsseite öffnet sich von selbst, sonst <code>http://192.168.4.1</code>.</li>
+   <li>WLAN eintragen und „Jetzt neu starten“ tippen – danach ist das Display unter <code>http://statusdisplay.local</code> erreichbar.</li>
+  </ol>
+ </section>
+
+ <section class="card">
+  <h2>Hinweise</h2>
+  <ul>
+   <li><span class="dot"></span>Spätere Updates einfacher über das Gerät selbst: <b>Einstellungen → Firmware</b>, Datei <code>…-xiao-c6.bin</code> bzw. <code>…-s3.bin</code> aus den <a href="https://github.com/Lowtec192/Statusdisplay/releases/latest">Releases</a>. Der Master verteilt sie an seine Slaves.</li>
+   <li><span class="dot"></span><b>XIAO ESP32-S3:</b> die beiliegende Antenne muss angeschraubt sein, er hat keine eingebaute.</li>
+   <li><span class="dot r"></span>Wird der XIAO nicht gefunden: <b>BOOT</b>-Taste gedrückt halten, USB einstecken, loslassen – dann nochmal Installieren. Nach dem Flashen einmal <b>RESET</b> drücken.</li>
+  </ul>
+ </section>
+
+ <section class="card">
+  <h2>Dateien dieser Version</h2>
+  <table id="files"><tr><td class="muted">werden geladen …</td><td></td></tr></table>
+  <p class="muted" style="margin:10px 0 0;font-size:13.5px"><code>-full.bin</code> = kompletter Inhalt ab Adresse 0x0 (für esptool), ohne Zusatz = nur die App fürs Update im Browser.</p>
+ </section>
+</main>
+</div>
+<script>
+// Hell/Dunkel: folgt dem System, Umschalter merkt sich die Wahl
+const SUN='<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+      MOON='<path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>';
+function theme(t){document.documentElement.dataset.theme=t;document.getElementById('thIcon').innerHTML=t==='dark'?SUN:MOON}
+let saved=null;try{saved=localStorage.getItem('sdTheme')}catch(e){}
+theme(saved||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'));
+document.getElementById('theme').onclick=()=>{const t=document.documentElement.dataset.theme==='dark'?'light':'dark';theme(t);try{localStorage.setItem('sdTheme',t)}catch(e){}};
+// LED-Matrix im Seitenbild: nur Deko
+(function(){const g=document.getElementById('mx');let h='';for(let y=0;y<8;y++)for(let x=0;x<32;x++){
+ const on=((x*7+y*13)%11)<3;h+=`<circle cx="${7+x*5.3}" cy="${11+y*4.9}" r="1.7" opacity="${on?1:.13}"/>`}g.innerHTML=h})();
+// Browser-Check (Web Serial)
+document.getElementById('sBrowser').textContent='serial' in navigator?'kann USB-Geräte flashen':'kein Web Serial – Chrome oder Edge am PC nehmen';
+// Version und Dateien aus manifest.json / release.json
+const REL='https://github.com/Lowtec192/Statusdisplay/releases/download/';
+fetch('manifest.json').then(r=>r.json()).then(m=>{
+ document.getElementById('ver').textContent='Version '+m.version;document.getElementById('sVer').textContent=m.version;
+ return fetch('release.json').then(r=>r.json()).catch(()=>null).then(rel=>{
+  const v=m.version,rows=[];
+  for(const [b,name] of [['c6','XIAO ESP32-C6'],['s3','XIAO ESP32-S3']]){
+   const f=rel&&rel.files&&rel.files[b];
+   rows.push(`<tr><td>${name} – Update</td><td><a href="${REL}v${v}/statusdisplay-${v}-xiao-${b}.bin">.bin</a>${f?` <span class="muted">${(f.size/1048576).toFixed(2)} MB</span>`:''}</td></tr>`);
+   rows.push(`<tr><td>${name} – komplett</td><td><a href="${REL}v${v}/statusdisplay-${v}-xiao-${b}-full.bin">-full.bin</a></td></tr>`)}
+  rows.push(`<tr><td>Prüfsummen (SHA-256)</td><td><a href="${REL}v${v}/SHA256SUMS.txt">SHA256SUMS.txt</a></td></tr>`);
+  document.getElementById('files').innerHTML=rows.join('')})
+}).catch(()=>{document.getElementById('ver').textContent='noch kein Release';document.getElementById('verSub').textContent='manifest.json fehlt'});
+</script>
+</body>
+</html>

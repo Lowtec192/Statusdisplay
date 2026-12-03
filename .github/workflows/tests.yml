@@ -1,7 +1,10 @@
 name: Tests
 
 # Bei jedem Push und Pull Request: Host-Tests (Firmware fuer den PC mit Sanitizern gegen Attrappen)
-# und die echte Firmware fuer den XIAO ESP32-C6 uebersetzen.
+# und die echte Firmware fuer XIAO ESP32-C6 und XIAO ESP32-S3 uebersetzen.
+# Auf main zusaetzlich: gibt es zu FW_VERSION (config.h) noch kein Release, wird eines angelegt
+# (.bin je Board fuers Browser-Update und *-full.bin fuers erste Flashen), danach die Flash-Seite
+# (flash/ -> GitHub Pages) mit dem neuesten Release aktualisiert.
 on:
   push:
     branches: [main]
@@ -40,25 +43,141 @@ jobs:
       matrix:
         include:
           - name: XIAO ESP32-C6 (ESP32C6 Dev Module, Minimal SPIFFS, USB CDC an)
+            board: c6
+            chip: esp32c6
             fqbn: esp32:esp32:esp32c6:PartitionScheme=min_spiffs,CDCOnBoot=cdc
           - name: XIAO ESP32-S3 (XIAO_ESP32S3, 8 MB mit OTA, OPI-PSRAM, USB CDC an)
+            board: s3
+            chip: esp32s3
             fqbn: esp32:esp32:XIAO_ESP32S3:PartitionScheme=default_8MB,PSRAM=opi,CDCOnBoot=default
     name: firmware ${{ matrix.name }}
     steps:
       - uses: actions/checkout@v4
-      - name: Firmware uebersetzen
-        uses: arduino/compile-sketches@v1
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/setup-python@v5
         with:
-          fqbn: ${{ matrix.fqbn }}
-          platforms: |
-            - name: esp32:esp32
-              source-url: https://espressif.github.io/arduino-esp32/package_esp32_index.json
-          libraries: |
-            - name: ArduinoJson
-              version: "7.4.2"
-            - name: PubSubClient
-              version: "2.8"
-          sketch-paths: |
-            - Statusdisplay
-          enable-warnings-report: true
-          enable-deltas-report: false
+          python-version: "3.12"
+      - name: Boardpaket und Bibliotheken
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli lib install "ArduinoJson@7.4.2" "PubSubClient@2.8"
+          arduino-cli core list
+      - name: Firmware uebersetzen
+        run: arduino-cli compile --fqbn "${{ matrix.fqbn }}" --warnings default --output-dir out Statusdisplay
+      - name: Dateien fuers Release
+        run: |
+          v=$(sed -n 's/^#define FW_VERSION "\([^"]*\)".*/\1/p' Statusdisplay/config.h)
+          n="statusdisplay-$v-xiao-${{ matrix.board }}"
+          pip install --quiet "esptool==4.8.1"
+          boot_app0=$(find ~/.arduino15/packages/esp32/hardware -name boot_app0.bin | head -1)
+          mkdir dist
+          cp out/Statusdisplay.ino.bin "dist/$n.bin"
+          # Vollbild fuers erste Flashen: Bootloader, Partitionstabelle, OTA-Auswahl, App - ohne Auffuellen,
+          # damit die Einstellungen (NVS) beim Flashen ohne Loeschen erhalten bleiben
+          python -m esptool --chip ${{ matrix.chip }} merge_bin -o "dist/$n-full.bin" \
+            0x0 out/Statusdisplay.ino.bootloader.bin 0x8000 out/Statusdisplay.ino.partitions.bin \
+            0xe000 "$boot_app0" 0x10000 out/Statusdisplay.ino.bin
+          arduino-cli core list | awk '$1=="esp32:esp32"{print $2}' > "dist/core-${{ matrix.board }}.txt"
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-${{ matrix.board }}
+          path: dist/
+
+  release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [host-tests, firmware]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Gibt es das Release schon?
+        id: v
+        run: |
+          v=$(sed -n 's/^#define FW_VERSION "\([^"]*\)".*/\1/p' Statusdisplay/config.h)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then echo "new=false" >> "$GITHUB_OUTPUT"; else echo "new=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/download-artifact@v4
+        if: steps.v.outputs.new == 'true'
+        with:
+          pattern: firmware-*
+          merge-multiple: true
+          path: dist
+      - name: Release anlegen
+        if: steps.v.outputs.new == 'true'
+        run: |
+          v=${{ steps.v.outputs.version }}
+          cd dist
+          core=$(cat core-c6.txt)
+          rm -f core-*.txt
+          sha256sum *.bin > SHA256SUMS.txt
+          # Liste fuers Online-Update: je Chip Datei, Groesse und Pruefsumme
+          python3 - "$v" <<'EOF'
+          import hashlib, json, os, sys
+          v = sys.argv[1]
+          files = {}
+          for mcu in ("c6", "s3"):
+              f = f"statusdisplay-{v}-xiao-{mcu}.bin"
+              d = open(f, "rb").read()
+              files[mcu] = {"file": f, "size": len(d), "sha256": hashlib.sha256(d).hexdigest()}
+          json.dump({"version": v, "files": files}, open("release.json", "w"), indent=1)
+          EOF
+          cd ..
+          prev=$(git tag --list 'v*' --sort=-v:refname | head -1)
+          {
+            echo "Firmware $v für XIAO ESP32-C6 und XIAO ESP32-S3 (Boardpaket esp32 $core)."
+            echo
+            echo "- \`statusdisplay-$v-xiao-c6.bin\` / \`-s3.bin\`: Update im Browser (Einstellungen → Firmware), der Master verteilt es an die Slaves mit gleichem Chip"
+            echo "- \`…-full.bin\`: erstes Flashen per USB (esptool, Adresse 0x0) – einfacher über die Flash-Seite: https://lowtec192.github.io/Statusdisplay/"
+            echo
+            echo "Änderungen:"
+            if [ -n "$prev" ]; then git log --pretty='- %s' "$prev"..HEAD; else git log --pretty='- %s' -15; fi
+          } > notes.md
+          gh release create "v$v" dist/* --title "Firmware $v" --notes-file notes.md --target "$GITHUB_SHA"
+
+  pages:
+    # auch wenn kein neues Release noetig war (dann wird nur die Seite neu ausgerollt)
+    if: always() && (needs.release.result == 'success' || needs.release.result == 'skipped') && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: [release]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Flash-Seite mit dem neuesten Release
+        run: |
+          mkdir site
+          cp flash/* site/
+          tag=$(gh release view --json tagName --jq .tagName)
+          v=${tag#v}
+          gh release download "$tag" --dir site --pattern '*-full.bin' --pattern 'release.json'
+          python3 - "$v" <<'EOF'
+          import json, sys
+          v = sys.argv[1]
+          m = {"name": "Statusdisplay", "version": v, "new_install_prompt_erase": True, "builds": [
+              {"chipFamily": "ESP32-C6", "parts": [{"path": f"statusdisplay-{v}-xiao-c6-full.bin", "offset": 0}]},
+              {"chipFamily": "ESP32-S3", "parts": [{"path": f"statusdisplay-{v}-xiao-s3-full.bin", "offset": 0}]}]}
+          json.dump(m, open("site/manifest.json", "w"), indent=1)
+          EOF
+          ls -l site
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4
