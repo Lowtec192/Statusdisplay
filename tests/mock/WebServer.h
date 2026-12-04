@@ -21,6 +21,8 @@ public:
   int stopped = 0; void stop() { stopped++; }
   void begin() {}
   std::function<void()> inLoop;          // Test: Anfrage, die erst im naechsten loop()/handleClient() bearbeitet wird
+  void enableDelay(bool v) { delayOn = v; }
+  bool delayOn = true;                   // Test: Webserver darf in handleClient() nicht warten
   void handleClient() { if (inLoop) { auto f = inLoop; inLoop = nullptr; f(); } }
   bool hasArg(const char* n) { return argv.count(n); }
   std::vector<std::pair<std::string,std::string>> order;   // Reihenfolge fuer args()/argName()

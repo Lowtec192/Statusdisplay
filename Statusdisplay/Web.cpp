@@ -593,6 +593,9 @@ void WebUi::startServer() {
   static const char* hdrs[] = {"X-API-Key"};
   server.collectHeaders(hdrs, 1);
   server.enableCORS(true);               // Access-Control-Allow-Origin: *
+  // handleClient() wartet sonst bei jedem Aufruf ohne Anfrage 1 ms (delay) - das war rund die Haelfte der
+  // gemessenen "Last Hauptschleife". Die Schleife pausiert ohnehin selbst (delay(2) am Ende von loop()).
+  server.enableDelay(false);
   server.begin();
   Serial.printf("[web] http://%s/  bzw. http://%s.local/\n", WiFi.localIP().toString().c_str(), settings.host.c_str());
 }

@@ -52,6 +52,7 @@ int main() {
   JsonDocument st; deserializeJson(st, req("/api/settings", HTTP_GET, ""));
   CHECK(st["cfg"]["ant_select"] == true, "C6: Antennenwahl intern/extern bleibt");
   CHECK(std::string(BOARD_NAME) == "XIAO ESP32-C6" && verbund.myMcu == MCU_ESP32C6, "Profil nach Chip gewaehlt: XIAO ESP32-C6, meldet ESP32-C6");
+  CHECK(!server.delayOn, "Webserver wartet nicht in handleClient() (sonst zaehlt 1 ms je Durchlauf als Last)");
   std::cout << (fails ? "FEHLER " : "ALLES OK ") << fails << "\n";
   return fails ? 1 : 0;
 }

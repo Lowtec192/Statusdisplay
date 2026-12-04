@@ -207,7 +207,7 @@ Die **Live-Vorschau** zeigt beim Master alle Displays untereinander wie im Rack 
 
 ### Firmware an die Slaves übertragen
 
-**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.23). Dazu
+**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.24). Dazu
 kommt automatisch eine **Build-Kennung** (8 Hex-Zeichen aus der SHA-256 der Firmware, steht unter Werte → System). Damit
 erkennt der Master auch einen Slave als veraltet, der dieselbe Nummer, aber einen anderen Stand hat, z. B. wenn du selbst
 etwas änderst und neu kompilierst, ohne die Nummer zu erhöhen.
