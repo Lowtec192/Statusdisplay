@@ -46,6 +46,7 @@ extern int g_bootPin;
 #include <vector>
 struct ToneEv { uint32_t t; uint32_t f; uint32_t duty; };
 extern std::vector<ToneEv> g_tones; extern uint32_t g_ledcF;
+extern int g_watchPin; extern std::vector<std::pair<uint32_t, uint8_t>> g_pinEv;
 bool ledcAttach(uint8_t pin, uint32_t freq, uint8_t res);
 bool ledcWrite(uint8_t pin, uint32_t duty);
 extern int g_ledcPin; bool ledcDetach(uint8_t pin);

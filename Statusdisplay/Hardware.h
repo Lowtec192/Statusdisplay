@@ -10,8 +10,9 @@ struct Hardware {
   bool mirror, reverse;
   uint8_t sck, mosi, cs;     // SPI zum MAX7219
   uint8_t sda, scl;          // I2C zum Sensor
-  int8_t buzzer;             // passiver Summer, -1 = keiner
-  uint8_t volume;            // 1..3
+  int8_t buzzer;             // Summer-Pin, -1 = keiner
+  uint8_t volume;            // 1..3 (nur passiver Summer)
+  uint8_t buzType;           // BUZ_PASSIVE / BUZ_ACTIVE_HIGH / BUZ_ACTIVE_LOW (Beeper.h)
   char led;                  // LED-Farbe der Module (r/g/b/y/w), nur fuer die Vorschau
   int8_t trim;               // Helligkeitsausgleich -8..+8 Stufen (Lichtausbeute je LED-Farbe)
 

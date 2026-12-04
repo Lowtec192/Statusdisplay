@@ -108,7 +108,7 @@ void Settings::saveSys() {
 
 void Settings::sysJson(JsonObject o) const {
   o["daily_on"] = dailyOn;
-  char t[8];                                     // "HH:MM" (8 statt 6: sonst warnt der Compiler bei int)
+  char t[12];                                     // "HH:MM" (Platz fuer jeden int, sonst warnt der Compiler)
   snprintf(t, sizeof t, "%02d:%02d", dailyMin / 60, dailyMin % 60);
   o["daily_at"] = t;
   o["daily_dark"] = dailyDark;

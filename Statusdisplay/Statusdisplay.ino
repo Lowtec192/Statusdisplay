@@ -30,6 +30,7 @@
 #include "OpenSenseMap.h"
 #include "OnlineUpdate.h"
 #include "History.h"
+#include "Klipper.h"
 #include <Preferences.h>
 #if WDT_SEC
 #include <esp_task_wdt.h>
@@ -128,6 +129,18 @@ void setup() {
   rss.begin(&net);
   osm.begin();
   fwOnline.load();                       // Online-Update (GitHub-Releases)
+  klip.begin();                          // 3D-Drucker mit Klipper/Moonraker
+  klip.onValue = [](const String& k, const String& v, const String& label) { app.putSensor(k, v, label); };
+  klip.onDrop = [](const String& prefix) { app.dropSensors(prefix); };
+  klip.onFinished = [](const String& text) {
+    JsonDocument d;
+    d["text"] = text;
+    d["repeat"] = 2;
+    String js;
+    serializeJson(d, js);
+    app.onMessage("text", js);
+    if (alerts.on && alerts.sound && (!alerts.quiet || disp.isOn())) alerts.sound(BEEP_OK);
+  };
   osm.onValue = [](const String& k, const String& v, const String& label, uint32_t age) { app.putSensor(k, v, label, age); };
   osm.onBoxChange = []() { app.dropSensors("osm_"); };
   net.mqttEnabled = verbund.role != ROLE_SLAVE;   // Slave bekommt alles vom Master
@@ -154,12 +167,15 @@ void setup() {
     buz = -1;
   }
 #endif
-  beeper.begin(buz, hw.volume);
+  beeper.begin(buz, hw.volume, hw.buzType);
+  beeper.loadMelodies();
   alerts.load();
-  verbund.onBeep = [](uint8_t p) { beeper.play(p); };
+  verbund.onBeep = [](uint8_t p, const String& m) {
+    if (!m.length() || !beeper.playRtttl(m)) beeper.play(p);
+  };
   alerts.sound = [](uint8_t p) {
     beeper.play(p);
-    if (alerts.slaves) verbund.beepSlaves(p);
+    if (alerts.slaves) verbund.beepSlaves(p, p <= BEEP_ALARM ? beeper.melody[p] : String(""));
   };
   alerts.displayOn = []() { return disp.isOn(); };
   alerts.onChange = [](const String& js) { net.publish("faults", js, true); };
@@ -181,6 +197,7 @@ void setup() {
     if (net.mqttOk()) mqttLost = 0;
     else if (!mqttLost) mqttLost = now ? now : 1;
     if (alerts.evMqtt && mqttLost && now - mqttLost > 120000) out.push_back({"mqtt", "MQTT getrennt", BEEP_STOERUNG});
+    if (alerts.evPrinter && verbund.role != ROLE_SLAVE) klip.faults(out);   // 3D-Drucker: Fehler/pausiert
   };
   app.onPrio = []() { alerts.prioStarted(); };
   web.begin();
@@ -257,6 +274,8 @@ void loop() {
     if (verbund.role != ROLE_SLAVE)
       osm.loop(!rss.fetching() && !fwOnline.fetching());
     fwOnline.loop(now, !rss.fetching() && !osm.fetching());    // neue Firmware auf GitHub?
+    if (verbund.role != ROLE_SLAVE)
+      klip.loop(now, !fwOnline.fetching());                     // 3D-Drucker (HTTP, kein TLS)
     lap(LOAD_NET);
   }
   verbund.loop(now);

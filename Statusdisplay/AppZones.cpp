@@ -60,7 +60,7 @@ void App::stopTicksFor(size_t i) {
   z.tk.on = false;
 }
 
-String App::setZonePrio(const String& zone, const String& text, bool blink) {
+String App::setZonePrio(const String& zone, const String& text, bool blink, uint16_t speed) {
   if (!link || link->role != ROLE_MASTER) return "eigene Prio-Texte je Display gibt es nur am Master eines Verbunds";
   String id = resolveZone(zone);
   if (!id.length() && !text.length())              // Slave inzwischen entfernt: Text trotzdem loeschen koennen
@@ -80,6 +80,7 @@ String App::setZonePrio(const String& zone, const String& text, bool blink) {
     if (fresh) o.t0 = millis();
     o.t = t;
     o.blink = blink;
+    o.speed = speedOk(speed) ? speed : 0;
     o.w = disp0.textWidth(t.c_str());
     for (size_t i = 0; i < zones.size(); i++) if (zones[i].id == id) stopTicksFor(i);
   }
@@ -95,6 +96,7 @@ void App::saveZonePrio() {
     JsonObject o = d[kv.first].to<JsonObject>();
     o["t"] = kv.second.t;
     if (kv.second.blink) o["b"] = true;
+    if (kv.second.speed) o["sp"] = kv.second.speed;
   }
   String s;
   serializeJson(d, s);
@@ -229,9 +231,11 @@ void App::feedQueue(uint32_t now) {
   for (size_t i : tgt) startTick(zones[i], it, now);
 }
 
-void App::drawLoop(Zone& z, const String& s, int w, uint32_t t0, uint32_t now, bool blink) {
-  z.d->loopText(s.c_str(), w, now - t0, blink, SCROLL_MS);
-  if (!z.out.text || z.out.t0 != t0 || z.out.blink != blink || z.out.rep || z.out.s != s) {
+void App::drawLoop(Zone& z, const String& s, int w, uint32_t t0, uint32_t now, bool blink, uint16_t speed) {
+  uint16_t sp = speedOf(speed);
+  z.d->loopText(s.c_str(), w, now - t0, blink, sp);
+  if (!z.out.text || z.out.t0 != t0 || z.out.blink != blink || z.out.rep || z.out.speed != sp || z.out.s != s) {
+    z.out.speed = sp;
     z.out.text = true;
     z.out.s = s;
     z.out.w = w;
@@ -287,11 +291,11 @@ void App::drawZone(size_t i, uint32_t now) {
   }
   auto op = ownPrio.find(z.id);
   if (op != ownPrio.end()) {
-    drawLoop(z, op->second.t, op->second.w, op->second.t0, now, op->second.blink);
+    drawLoop(z, op->second.t, op->second.w, op->second.t0, now, op->second.blink, op->second.speed);
     return;
   }
   if (prioText.length() && zoneIn(prioZones, i)) {
-    drawLoop(z, prioText, prioW, prioT0, now, prioBlink);
+    drawLoop(z, prioText, prioW, prioT0, now, prioBlink, prioSpeed);
     return;
   }
   if (z.tk.on) {

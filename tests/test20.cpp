@@ -82,6 +82,7 @@ static void setupBme680(uint8_t addr, uint16_t gasAdc, uint8_t range) {
 
 static int tonesWith(uint32_t f, size_t from = 0) { int n = 0; for (size_t i = from; i < g_tones.size(); i++) if (g_tones[i].f == f) n++; return n; }
 static std::vector<uint8_t> slaveBeeps;
+static std::string slaveMel;
 
 int main() {
   WiFiClient::inbox = std::string("\x20\x02\x00\x00", 4);
@@ -161,13 +162,19 @@ int main() {
 
   // Slaves piepen mit; Slave weg = Stoerung
   sl.role = ROLE_SLAVE; sl.setMac(SMAC); memcpy(g_nowSelf, SMAC, 6); sl.begin(12); memcpy(g_nowSelf, MMAC, 6);
-  sl.onBeep = [](uint8_t p) { slaveBeeps.push_back(p); };
+  sl.onBeep = [](uint8_t p, const String& m) { slaveBeeps.push_back(p); slaveMel = m.c_str(); };
   run(2500);
   req("/api/link", HTTP_POST, R"({"action":"add","serial":"112233","name":"Oben"})");
   run(3000);
   std::cout << req("/api/beep", HTTP_POST, R"({"play":"alarm"})") << "\n";
   run(100);
-  CHECK(slaveBeeps.size() == 1 && slaveBeeps[0] == BEEP_ALARM, "Slave bekommt den Ton per Funk");
+  CHECK(slaveBeeps.size() == 1 && slaveBeeps[0] == BEEP_ALARM && slaveMel.empty(), "Slave bekommt den Ton per Funk");
+  req("/api/beep", HTTP_POST, R"({"melodies":{"alarm":"Sirene:d=8,o=6,b=180:c,g,c,g"}})");
+  req("/api/beep", HTTP_POST, R"({"play":"alarm"})");
+  run(100);
+  CHECK(slaveBeeps.size() == 2 && slaveMel == "Sirene:d=8,o=6,b=180:c,g,c,g", "eigene Melodie geht mit ans Slave (ab 3.27)");
+  req("/api/beep", HTTP_POST, R"({"melodies":{"alarm":""}})");
+  slaveBeeps.resize(1);
   req("/api/beep", HTTP_POST, R"({"slaves":false})");
   req("/api/beep", HTTP_POST, R"({"play":"info"})");
   run(100);

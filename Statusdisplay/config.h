@@ -58,7 +58,7 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 // Zugang vergessen: BOOT-Taste am XIAO im Betrieb 5 s gedrueckt halten -> Login wieder wie oben.
 // (Nicht beim Einschalten druecken, dann startet der Bootloader.)  -1 = aus
 #define PIN_BOOT   BOARD_BOOT
-#define FW_VERSION "3.26"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
+#define FW_VERSION "3.27"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
 
 // Online-Update: GitHub-Repo mit den Releases (release.json + .bin je Board). "" = Online-Update aus.
 #define FW_REPO "Lowtec192/Statusdisplay"
@@ -81,6 +81,8 @@ inline uint32_t msSince(uint32_t now, uint32_t t) { return (int32_t)(now - t) > 
 #define OVERVIEW_SEC  15
 
 #define SCROLL_MS     30         // ms pro Pixel beim Lauftext
+#define SCROLL_MIN    10         // einstellbares Tempo: 10..120 ms pro Pixel (kleiner = schneller)
+#define SCROLL_MAX    120
 #define FRAME_MAX_MS  40         // ohne Bewegung spaetestens so oft neu zeichnen (Uhr, neue Inhalte)
 #define TEXT_REPEAT   1
 #define TEXT_QUEUE    10

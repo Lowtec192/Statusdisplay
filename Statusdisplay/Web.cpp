@@ -16,6 +16,7 @@
 #include "OpenSenseMap.h"
 #include "OnlineUpdate.h"
 #include "History.h"
+#include "Klipper.h"
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
 #include <Preferences.h>
@@ -517,6 +518,22 @@ void WebUi::startServer() {
     String err = osm.configure(doc.as<JsonVariantConst>());
     reply(!err.length(), err);
   });
+  // 3D-Drucker (Klipper/Moonraker): {"printers":[{"name","host","key","on"}]} | {"action":"refresh"}
+  server.on("/api/klipper", HTTP_GET, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    klip.stateJson(doc.to<JsonObject>(), millis());
+    String s;
+    serializeJson(doc, s);
+    server.send(200, "application/json", s);
+  });
+  server.on("/api/klipper", HTTP_POST, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    if (!bodyJson(server, doc)) { reply(false, "kein JSON"); return; }
+    String err = klip.configure(doc.as<JsonVariantConst>());
+    reply(!err.length(), err);
+  });
   // Verlauf fuer die Diagramme: ?range=day (24 h, 5 min) oder sonst 2 h zu je 1 min
   server.on("/api/history", HTTP_GET, [this]() {
     if (!auth()) return;
@@ -816,8 +833,14 @@ void WebUi::handleText() {
       reply(false, "'zone' gibt es nur zusammen mit prio:true");
       return;
     }
-    String err = app.setZonePrio(doc["zone"].as<String>(), doc["text"].as<String>(), doc["blink"] | false);
+    int sp = doc["speed"] | 0;
+    if (sp && !App::speedOk(sp)) { reply(false, String("speed: ") + SCROLL_MIN + ".." + SCROLL_MAX + " ms pro Pixel"); return; }
+    String err = app.setZonePrio(doc["zone"].as<String>(), doc["text"].as<String>(), doc["blink"] | false, sp);
     reply(!err.length(), err);
+    return;
+  }
+  if (!doc["speed"].isNull() && !App::speedOk(doc["speed"].as<int>())) {
+    reply(false, String("speed: ") + SCROLL_MIN + ".." + SCROLL_MAX + " ms pro Pixel (kleiner = schneller)");
     return;
   }
   if (!(doc["prio"] | false) && !app.textEnabled()) {
@@ -838,6 +861,10 @@ void WebUi::handleCmd() {
   }
   if (doc["mode"].is<const char*>()) app.onMessage("cmd/mode", (const char*)doc["mode"]);
   if (doc["brightness"].is<int>()) app.onMessage("cmd/brightness", String((int)doc["brightness"]));
+  if (!doc["scroll_ms"].isNull()) {                // Lauftext-Tempo fuer alle (ms pro Pixel)
+    String err = app.setScrollMs(doc["scroll_ms"].as<int>());
+    if (err.length()) { reply(false, err); return; }
+  }
   if (doc["clear"] | false) app.onMessage("cmd/clear", "1");
   if (doc["prio_clear"].is<bool>()) {
     if (doc["prio_clear"].as<bool>()) app.onMessage("cmd/prio_clear", "1");
@@ -933,7 +960,7 @@ void WebUi::handleApiIndex() {
     {"GET /api/state", "Zustand: Modus, Helligkeit, Dienste, RSS, System"},
     {"GET /api/frame", "aktuelles Displaybild (Breite,Helligkeit,an,Hex,LED-Farbe); ?zone=N bzw. ?zone=all im Verbund"},
     {"GET|POST /api/link", "Verbund: Rolle, Slaves (add/remove/rename/move/identify), Suche"},
-    {"GET|POST /api/beep", "Beeper: Stoerungen, {\"ack\":true}, {\"play\":\"alarm\"}, Einstellungen"},
+    {"GET|POST /api/beep", "Beeper: Stoerungen, {\"ack\":true}, {\"play\":\"alarm\"}, {\"rtttl\":\"Name:d=4,o=5,b=120:c,e,g\"}, {\"melodies\":{\"info\":\"..\"}}, Einstellungen"},
     {"GET|POST /api/auth", "Zugang + OTA: {\"enabled\":true,\"user\":\"admin\",\"pass\":\"..\",\"ota_on\":true,\"ota_pass\":\"..\"}"},
     {"GET /api/status", "kompakter Gesamtzustand: System, Anzeige, Dienste, Stoerungen, Sensoren, Slaves (fuer Integrationen)"},
     {"GET|POST /api/ui", "Web-Oberflaeche: {\"bg\":true,\"blur\":2,\"gray\":false,\"change\":60,\"trans\":30,\"pin\":\"\"} (Hintergrundbild von picsum.photos, pin = festes Bild)"},
@@ -944,12 +971,13 @@ void WebUi::handleApiIndex() {
     {"POST|GET /api/svc/<key>", "Wert setzen: Body 42 / ok / {\"v\":42,\"s\":\"warn\",\"t\":\"21°\"} oder ?v=&s=&t="},
     {"POST /api/airrohr", "Messwerte vom Feinstaubsensor (Sensor.Community, 'An eigene API senden')"},
     {"GET /api/sensor", "zuletzt empfangene Sensorwerte"},
+    {"GET|POST /api/klipper", "3D-Drucker (Moonraker): {\"printers\":[{\"name\":\"AM8\",\"host\":\"192.168.1.20\",\"key\":\"\",\"on\":true}]} | {\"action\":\"refresh\"}"},
     {"GET /api/history", "Verlauf CPU-Last, Temperatur, WLAN, Speicher: ?range=day (24 h) sonst 2 h"},
     {"GET|POST /api/online", "Online-Update von GitHub: {\"action\":\"check\"} | {\"action\":\"install\",\"version\":\"3.23\"} | {\"daily\":true}"},
     {"GET|POST /api/osm", "openSenseMap: {\"enabled\":true,\"box\":\"<ID oder Link>\",\"interval\":5,\"max_age\":60} | {\"action\":\"refresh\"}"},
     {"GET /api/inbox", "zuletzt per MQTT/REST empfangene svc-Werte (auch ohne Dienst); POST leert die Liste"},
-    {"POST|GET /api/text", "{\"text\":\"..\"} | Prio: {\"text\":\"..\",\"prio\":true,\"blink\":true} | ?text=..&prio=1"},
-    {"POST|GET /api/cmd", "mode, brightness (-1=auto), clear, prio_clear, services_on, text_on, rss_on"},
+    {"POST|GET /api/text", "{\"text\":\"..\"} | Prio: {\"text\":\"..\",\"prio\":true,\"blink\":true} | ?text=..&prio=1 | optional \"speed\": ms pro Pixel (10..120, sonst Einstellung)"},
+    {"POST|GET /api/cmd", "mode, brightness (-1=auto), clear, prio_clear, services_on, text_on, rss_on, scroll_ms (Lauftext-Tempo)"},
     {"GET|POST /api/services", "Dienste-Liste lesen/ersetzen"},
     {"POST /api/rss", "RSS-Feeds einstellen"},
     {"POST /api/rss_refresh", "RSS sofort laden"},
@@ -1076,6 +1104,16 @@ void WebUi::handleBeepPost() {
     reply(true, "quittiert");
     return;
   }
+  if (doc["rtttl"].is<const char*>()) {           // Melodie direkt abspielen (auch an den Slaves)
+    String m = doc["rtttl"].as<String>();
+    m.trim();
+    String e = Beeper::rtttlCheck(m);
+    if (e.length()) { reply(false, "RTTTL: " + e); return; }
+    if (beeper.present()) beeper.playRtttl(m);
+    if (alerts.slaves) verbund.beepSlaves(BEEP_INFO, m);
+    reply(true, beeper.active() ? "aktiver Summer: nur der Rhythmus" : "spielt");
+    return;
+  }
   if (doc["play"].is<const char*>()) {
     uint8_t p = beepFromName(doc["play"].as<String>());
     if (!p) { reply(false, "Ton: info / ok / fehler / stoerung / alarm"); return; }
@@ -1134,9 +1172,9 @@ void WebUi::handleHw() {
   g_testUntil = 0;
   d.orientation(hw.rotate, hw.mirror, hw.reverse);
   d.trim(hw.trim);
-  if (hw.buzzer != beeper.gpio()) {              // Summer ohne Neustart umhaengen
+  if (hw.buzzer != beeper.gpio() || hw.buzType != beeper.type()) {   // Summer ohne Neustart umhaengen
     beeper.end();
-    beeper.begin(hw.buzzer, hw.volume);
+    beeper.begin(hw.buzzer, hw.volume, hw.buzType);
   }
   beeper.setVolume(hw.volume);
   verbund.myLed = hw.led;                        // Slave meldet die Farbe gleich im naechsten Beacon

@@ -69,6 +69,7 @@ struct TextItem {
   int rep;
   bool prio;
   bool news = false;                 // Schlagzeilen aus dem RSS-Feed
+  uint16_t speed = 0;                // ms pro Pixel, 0 = Einstellung (App::scrollMs)
 };
 
 struct Ticker {                    // laufender Text in einer Zone (Lauftext oder Schlagzeile)
@@ -141,12 +142,18 @@ public:
   bool prioActive() const { return prioText.length() > 0 || alarmText.length() > 0; }
   // Eigener Prio-Text je Display (Zone): zone = "M"/"Master", Seriennummer oder Name des Slaves.
   // Leerer Text beendet ihn. Rueckgabe: Fehlertext, leer = ok.
-  String setZonePrio(const String& zone, const String& text, bool blink);
+  String setZonePrio(const String& zone, const String& text, bool blink, uint16_t speed = 0);
   String zonePrioText(const String& id) const {
     auto it = ownPrio.find(id);
     return it == ownPrio.end() ? String("") : it->second.t;
   }
   bool textEnabled() const { return textOn; }
+  // Lauftext-Tempo fuer alle Texte (ms pro Pixel); einzelne Texte koennen per "speed" abweichen
+  uint16_t scrollMs = SCROLL_MS;
+  uint16_t prioSpeed = 0;            // Tempo des gemeinsamen Prio-Texts (0 = Einstellung)
+  String setScrollMs(int ms);
+  uint16_t speedOf(uint16_t s) const { return s ? s : scrollMs; }
+  static bool speedOk(int ms) { return ms >= SCROLL_MIN && ms <= SCROLL_MAX; }
   bool hasService(const String& key) const {
     for (auto& s : svc) if (s.cfg.key == key) return true;
     return false;
@@ -223,7 +230,7 @@ private:
 
   // Prio-Text: steht dauerhaft, bis er geloescht wird (im Flash gespeichert)
   String prioText;
-  struct OwnPrio { String t; bool blink = false; int w = 0; uint32_t t0 = 0; };
+  struct OwnPrio { String t; bool blink = false; int w = 0; uint32_t t0 = 0; uint16_t speed = 0; };
   std::map<String, OwnPrio> ownPrio;  // Zone-ID -> eigener Prio-Text (im Flash als JSON "zprio")
   void saveZonePrio();
   void stopTicksFor(size_t i);       // laufenden Lauftext der Zone spaeter nochmal zeigen
@@ -238,8 +245,8 @@ private:
   uint32_t screenT = 0;
 
   void addText(const String& payload);
-  void setPrio(const String& text, bool blink);
-  void drawLoop(Zone& z, const String& s, int w, uint32_t t0, uint32_t now, bool blink);
+  void setPrio(const String& text, bool blink, uint16_t speed = 0);
+  void drawLoop(Zone& z, const String& s, int w, uint32_t t0, uint32_t now, bool blink, uint16_t speed = 0);
   String setupMsg;
   int setupW = 0;
   void saveFlags();

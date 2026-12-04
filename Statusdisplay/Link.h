@@ -59,6 +59,7 @@ struct SlaveInfo {                 // Master: gekoppelter Slave
   bool sentText = false;
   uint32_t sentHash = 0, sentT0 = 0, sentT = 0;
   uint8_t sentBright = 255, sentOn = 2, sentBlink = 2, sentRep = 255;
+  uint16_t sentSpeed = 0;
   std::vector<uint8_t> sentFrame;
 };
 
@@ -83,6 +84,7 @@ struct ZoneOut {
   uint32_t t0 = 0;                 // Startzeit (millis des Masters)
   bool blink = false;
   uint8_t rep = 0;                 // 0 = endlos (Prio), sonst so viele Durchlaeufe, dann dunkel
+  uint16_t speed = SCROLL_MS;      // ms pro Pixel
 };
 
 // Empfangspuffer: der Empfangs-Callback laeuft im WLAN-Task, verarbeitet wird in loop()
@@ -137,8 +139,9 @@ public:
   void sendSensor(const EnvReading& r);   // Slave: Messwerte an den Master
   // Master: Messwerte eines Slaves empfangen
   std::function<void(const String& serial, const EnvReading& r)> onSensor;
-  void beepSlaves(uint8_t pattern);      // Master: alle erreichbaren Slaves piepen lassen
-  std::function<void(uint8_t pattern)> onBeep;   // Slave: Master moechte einen Ton
+  // Master: alle erreichbaren Slaves piepen lassen; mit Melodie (RTTTL) spielt der Slave diese statt des Musters
+  void beepSlaves(uint8_t pattern, const String& rtttl = "");
+  std::function<void(uint8_t pattern, const String& rtttl)> onBeep;   // Slave: Master moechte einen Ton
   void runUpdate(Display& d);      // Slave: Firmware vom Master laden (blockiert, Neustart bei Erfolg)
   bool contact() const { return everRx; }
   bool quietStart = false;         // nach naechtlichem Neustart: bis zum ersten Paket dunkel (max. 60 s)

@@ -50,6 +50,7 @@
  <div class="row"><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwMir"> spiegeln</label>
   <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwRev"> Modulreihenfolge umdrehen</label></div>
  <div class="row"><label style="margin:0">Summer <select id="hwBuz"><option value="-1">keiner</option></select></label>
+  <label style="margin:0">Typ <select id="hwBuzT" onchange="hwBuzT()"><option value="passive">passiv (Piezo, Töne)</option><option value="active_high">aktiv, HIGH = an</option><option value="active_low">aktiv, LOW = an (Modul)</option></select></label>
   <label style="margin:0">Lautstärke <select id="hwVol"><option value="1">leise</option><option value="2">mittel</option><option value="3">laut</option></select></label>
   <button onclick="beepTest()" data-live title="Ton über den gespeicherten Summer">Ton testen</button></div>
  <p class="muted" id="hwUart" style="display:none;margin:6px 0 0;color:var(--warn)"><span id="hwUartP">GPIO 16/17</span> sind gerade die serielle Schnittstelle (in der Arduino IDE ist „USB CDC On Boot“ aus) – dort stören die Log-Ausgaben. Werkzeuge → USB CDC On Boot: Enabled und neu flashen.</p>
@@ -73,9 +74,13 @@
 <section class="full noslave" id="secBeep" data-form data-tab="hardware"><h2>Beeper bei Störungen</h2>
  <div class="row" style="margin-top:0"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpOn"> an</label><span class="muted" id="bpHw"></span></div>
  <label>Piepen bei</label>
- <div class="chk" style="margin-top:4px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpErr"> Dienst meldet Fehler („s“:„err“)</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpStale"> Dienst liefert keine Daten mehr (Timeout)</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpSmell"> Geruchsalarm</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpSlave"> Slave nicht erreichbar</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpMqtt"> MQTT länger als 2 min getrennt</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpPrio"> Prio-Text beginnt (kurzer Ton, ohne Quittieren)</label></div>
+ <div class="chk" style="margin-top:4px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpErr"> Dienst meldet Fehler („s“:„err“)</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpStale"> Dienst liefert keine Daten mehr (Timeout)</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpSmell"> Geruchsalarm</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpSlave"> Slave nicht erreichbar</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpMqtt"> MQTT länger als 2 min getrennt</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpPrio"> Prio-Text beginnt (kurzer Ton, ohne Quittieren)</label><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpPrinter"> 3D-Drucker: Fehler oder pausiert</label></div>
  <div class="row"><label style="margin:0">Wiederholen, bis quittiert <select id="bpRep"><option value="0">nie</option><option value="5">alle 5 min</option><option value="15">alle 15 min</option><option value="30">alle 30 min</option><option value="60">jede Stunde</option></select></label></div>
  <div class="chk" style="margin-top:8px"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpQuiet"> stumm, solange das Display aus ist (Zeitplan / Aus) – außer Geruchsalarm</label><span id="bpSlRow"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bpSlaves"> Slaves mit Summer piepen mit</label></span></div>
+ <details style="margin-top:10px" id="bpMel"><summary class="muted" style="cursor:pointer">Eigene Melodien (RTTTL – wie alte Nokia-Klingeltöne)</summary>
+  <div id="bpMelRows" style="display:grid;grid-template-columns:auto 1fr auto;gap:6px 8px;align-items:center;margin-top:8px"></div>
+  <p class="muted" style="margin:6px 0 0">Leer = eingebauter Ton. Format: <code>Name:d=4,o=5,b=120:c,e,g,8p,2c6</code> – Melodien gibt es zu Tausenden im Netz. <span id="bpMelAct"></span>
+   Direkt abspielen per REST <code>{"rtttl":"…"}</code> an <code>/api/beep</code> oder MQTT <code>cmd/beep</code>.</p></details>
  <p class="muted" style="margin:8px 0 0">Geruchsalarm piept alle 30 s. <b>Quittieren:</b> Knopf auf der Anzeige-Seite, BOOT-Taste kurz drücken, MQTT <code>cmd/beep</code> = <code>ack</code> oder REST <code>/api/beep?ack=1</code>. Offene Störungen gehen per MQTT an <code>statusdisplay/faults</code>.</p>
  <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort.</span><span class="state"></span><button onclick="beepTest()" data-live>Test</button></div>
 </section>
@@ -449,7 +454,7 @@ function hwPinName(g){const p=(HW&&HW.pins||[]).find(x=>x.g==g);return p&&p.l?`$
 function hwPinSel(sel,cur,none){const ps=(HW&&HW.pins||[]).slice();if(cur>=0&&!ps.some(p=>p.g==cur))ps.push({g:cur,l:''});
  sel.innerHTML=(none?'<option value="-1">keiner</option>':'')+ps.map(p=>`<option value="${p.g}">${hwPinName(p.g)}</option>`).join('');sel.value=cur}
 async function hwLoad(){try{HW=await (await fetch('/api/hw')).json()}catch(e){return}
- $('hwMod').value=HW.modules;$('hwRot').value=HW.rotate;$('hwLed').value=HW.led||'r';$('hwBuz').value=HW.buzzer;$('hwVol').value=HW.volume;$('hwMir').checked=HW.mirror;$('hwRev').checked=HW.reverse;hwPx();
+ $('hwMod').value=HW.modules;$('hwRot').value=HW.rotate;$('hwLed').value=HW.led||'r';$('hwBuz').value=HW.buzzer;$('hwVol').value=HW.volume;$('hwBuzT').value=HW.buzzer_type||'passive';hwBuzT();$('hwMir').checked=HW.mirror;$('hwRev').checked=HW.reverse;hwPx();
  HWP.forEach(k=>{hwPinSel($('hw_'+k),HW[k],false)});hwPinSel($('hwBuz'),HW.buzzer,true);
  const d=HW.defaults;$('hwDef').textContent=HWP.map(k=>k.toUpperCase()+' '+hwPinName(d[k])).join(', ');$('hwBoard').textContent=HW.board||'';
  $('hwUart').style.display=HW.uart_pins?'':'none';if(HW.uart)$('hwUartP').textContent=HW.uart.map(hwPinName).join(' / ');$('hwTrim').value=HW.trim||0;hwTrimShow(HW.bright_now)}
@@ -462,7 +467,9 @@ $('hwTrim').addEventListener('input',()=>{hwTrimShow(HW&&HW.bright_now);clearTim
  if(j.ok){if(HW)HW.bright_now=j.bright_now;hwTrimShow(j.bright_now,j.bright_hw)}}catch(e){}},120)});
 function hwPx(){$('hwPx').textContent='= '+($('hwMod').value*8)+' × 8 Pixel'}
 $('hwMod').oninput=hwPx;
-function hwVals(){const b={modules:+$('hwMod').value,rotate:+$('hwRot').value,led:$('hwLed').value,mirror:$('hwMir').checked,reverse:$('hwRev').checked,buzzer:+$('hwBuz').value,volume:+$('hwVol').value,trim:+$('hwTrim').value};HWP.forEach(k=>b[k]=+$('hw_'+k).value);return b}
+// aktiver Summer: keine Lautstaerke (nur an/aus)
+function hwBuzT(){$('hwVol').closest('label').style.display=$('hwBuzT').value==='passive'?'':'none'}
+function hwVals(){const b={modules:+$('hwMod').value,rotate:+$('hwRot').value,led:$('hwLed').value,mirror:$('hwMir').checked,reverse:$('hwRev').checked,buzzer:+$('hwBuz').value,buzzer_type:$('hwBuzT').value,volume:+$('hwVol').value,trim:+$('hwTrim').value};HWP.forEach(k=>b[k]=+$('hw_'+k).value);return b}
 async function hwPost(b){try{const r=await fetch('/api/hw',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();
  toast(j.ok?(j.msg||'OK'):'Fehler: '+j.msg);if(j.ok&&/Neustart/.test(j.msg||''))setTimeout(()=>location.reload(),9000);return j}catch(e){toast('Fehler: '+e)}}
 let hwT=0;
@@ -524,11 +531,16 @@ async function otaSave(){const b={ota_on:$('otaOn').checked,restart:false},clr=$
   if(!clr&&!OTASET)j.hint='✓ gespeichert – Passwort eintragen, sonst bleibt OTA ohne Passwort'}
  return j}
 // ---- Beeper
-const BPK=[['bpOn', 'on'], ['bpErr', 'svc_err'], ['bpStale', 'stale'], ['bpSmell', 'smell'], ['bpSlave', 'slave'], ['bpMqtt', 'mqtt'], ['bpPrio', 'prio'], ['bpQuiet', 'quiet'], ['bpSlaves', 'slaves']];
+const BPM=[['info','Info','Prio-Text beginnt'],['ok','OK',''],['fehler','Fehler','Test-Knopf'],['stoerung','Störung','Dienst, Slave, MQTT'],['alarm','Alarm','Geruchsalarm']];
+$('bpMelRows').innerHTML=BPM.map(([k,n,w])=>`<span title="${w}">${n}${w?` <span class="muted" style="font-size:12px">(${w})</span>`:''}</span><input type="text" id="bpM_${k}" maxlength="400" placeholder="eingebaut" spellcheck="false" style="font-family:monospace;font-size:12px"><button data-live onclick="bpPlay('${k}')" title="anhören">▶</button>`).join('');
+async function bpPlay(k){const m=$('bpM_'+k).value.trim();const j=await postJ('/api/beep',m?{rtttl:m}:{play:k});toast(j.ok?(j.msg||'spielt'):'Fehler: '+j.msg)}
+const BPK=[['bpOn', 'on'], ['bpErr', 'svc_err'], ['bpStale', 'stale'], ['bpSmell', 'smell'], ['bpSlave', 'slave'], ['bpMqtt', 'mqtt'],  ['bpPrio', 'prio'], ['bpPrinter', 'printer'], ['bpQuiet', 'quiet'], ['bpSlaves', 'slaves']];
 async function bpLoad(){let j;try{j=await (await fetch('/api/beep')).json()}catch(e){return}
  BPK.forEach(([i,k])=>$(i).checked=!!j[k]);$('bpRep').value=j.repeat;
+ if(j.melodies)BPM.forEach(([k])=>{const e=$('bpM_'+k);if(document.activeElement!==e)e.value=j.melodies[k]||''});
+ $('bpMelAct').textContent=j.active?'Aktiver Summer: es piept nur der Rhythmus der Melodie.':'';
  $('bpHw').textContent=j.present?'':'– an diesem Gerät ist kein Summer eingestellt (Hardware). Slaves mit Summer piepen trotzdem.'}
-async function bpSave(){const b={repeat:+$('bpRep').value};BPK.forEach(([i,k])=>b[k]=$(i).checked);return postJ('/api/beep',b)}
+async function bpSave(){const b={repeat:+$('bpRep').value,melodies:{}};BPK.forEach(([i,k])=>b[k]=$(i).checked);BPM.forEach(([k])=>b.melodies[k]=$('bpM_'+k).value.trim());return postJ('/api/beep',b)}
 async function beepTest(){try{const r=await fetch('/api/beep',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"play":"fehler"}'});const j=await r.json();
  toast(j.ok?'Piep! ('+(j.msg||'')+')':'Fehler: '+j.msg)}catch(e){toast('Fehler: '+e)}}
 bpLoad();

@@ -19,6 +19,7 @@ void Hardware::reset() {
   scl = PIN_SCL;
   buzzer = PIN_BUZZER;
   volume = BUZZER_VOL;
+  buzType = 0;
   led = LED_COLOR;
   trim = 0;
 }
@@ -38,6 +39,7 @@ void Hardware::load() {
   uint8_t b = p.getUChar("buz", PIN_BUZZER < 0 ? 255 : PIN_BUZZER);
   buzzer = b == 255 ? -1 : b;
   volume = constrain((int)p.getUChar("vol", BUZZER_VOL), 1, 3);
+  buzType = p.getUChar("buzt", 0) > 2 ? 0 : p.getUChar("buzt", 0);
   led = ledColor(p.getUChar("led", LED_COLOR));
   trim = constrain((int)p.getChar("btrim", 0), -8, 8);
   p.end();
@@ -57,6 +59,7 @@ void Hardware::save() {
   p.putUChar("scl", scl);
   p.putUChar("buz", buzzer < 0 ? 255 : buzzer);
   p.putUChar("vol", volume);
+  p.putUChar("buzt", buzType);
   p.putUChar("led", led);
   p.putChar("btrim", trim);
   p.end();
@@ -88,6 +91,8 @@ void Hardware::toJson(JsonObject o) const {
     e["l"] = BOARD_PINS[i].label;
   }
   o["volume"] = volume;
+  static const char* BT[] = {"passive", "active_high", "active_low"};
+  o["buzzer_type"] = BT[buzType <= 2 ? buzType : 0];
   o["led"] = String(led);
   o["trim"] = trim;
   JsonObject d = o["defaults"].to<JsonObject>();
@@ -128,6 +133,13 @@ String Hardware::fromJson(JsonVariantConst d, bool& needRestart) {
     int b = d["buzzer"].as<int>();
     if (b >= 0 && !boardPinOk(b)) return pinErr("Summer", b);
     n.buzzer = b < 0 ? -1 : b;
+  }
+  if (!d["buzzer_type"].isNull()) {               // "passive" / "active_high" / "active_low" (oder 0..2)
+    String t = d["buzzer_type"].as<String>();
+    if (t == "passive" || t == "0") n.buzType = 0;
+    else if (t == "active_high" || t == "active" || t == "1") n.buzType = 1;
+    else if (t == "active_low" || t == "2") n.buzType = 2;
+    else return "Summer-Typ: passive / active_high / active_low";
   }
   if (!d["volume"].isNull()) {
     int v = d["volume"].as<int>();

@@ -5,6 +5,7 @@
 //   AppZones.cpp    Zonen im Verbund, eigener Prio-Text je Display, Szenen, Inhalt je Zone, Senden an Slaves
 //   AppDraw.cpp     Zeichnen: Uhr, Uebersicht, News und Lauftext
 #include "Screens.h"
+#include "Beeper.h"
 #include "Display.h"
 #include "Net.h"
 #include "Rss.h"
@@ -94,9 +95,12 @@ void App::begin() {
   String pt = p.getString("prio", "");
   bool pb = p.getBool("prioBlink", false);
   String zp = p.getString("zprio", "");
+  uint16_t sp = p.getUShort("speed", SCROLL_MS);
+  uint16_t psp = p.getUShort("prioSpeed", 0);
   p.end();
+  scrollMs = speedOk(sp) ? sp : SCROLL_MS;
   loadScenes();
-  if (pt.length()) setPrio(pt, pb);
+  if (pt.length()) setPrio(pt, pb, psp);
   if (zp.length()) {                               // eigene Prio-Texte je Display
     JsonDocument d;
     if (deserializeJson(d, zp) == DeserializationError::Ok) {
@@ -104,6 +108,7 @@ void App::begin() {
         OwnPrio o;
         o.t = kv.value()["t"] | "";
         o.blink = kv.value()["b"] | false;
+        o.speed = kv.value()["sp"] | 0;
         o.w = disp0.textWidth(o.t.c_str());
         o.t0 = millis();
         if (o.t.length()) ownPrio[String(kv.key().c_str())] = o;
@@ -123,6 +128,9 @@ void App::onMessage(const String& sub, const String& payload) {
     svcInput(sub.substring(4), payload, "MQTT");
   } else if (sub == "text") {
     addText(payload);
+  } else if (sub == "cmd/scroll_ms") {            // Lauftext-Tempo fuer alle: ms pro Pixel
+    String err = setScrollMs(payload.toInt());
+    if (err.length()) Serial.printf("[app] %s\n", err.c_str());
   } else if (sub == "cmd/brightness") {
     int v = payload.toInt();
     brightOverride = v < 0 ? -1 : constrain(v, 0, 15);
@@ -151,6 +159,9 @@ void App::onMessage(const String& sub, const String& payload) {
       beeper.stop();
     } else if (uint8_t b = beepFromName(p)) {
       if (alerts.sound) alerts.sound(b);
+    } else if (p.indexOf(':') > 0 && !Beeper::rtttlCheck(p).length()) {   // RTTTL-Melodie
+      beeper.playRtttl(p);
+      if (alerts.slaves && link) link->beepSlaves(BEEP_INFO, p);
     }
   } else if (sub == "cmd/scenes") {
     String err = setScenes(payload);
@@ -206,15 +217,17 @@ void App::addText(const String& payload) {
     it.rep = doc["repeat"] | TEXT_REPEAT;
     it.prio = doc["prio"] | false;
     blink = doc["blink"] | false;
+    int sp = doc["speed"] | 0;                     // ms pro Pixel, sonst Einstellung
+    it.speed = speedOk(sp) ? sp : 0;
     String zone = doc["zone"].isNull() ? String("") : doc["zone"].as<String>();
     if (it.prio && zone.length()) {    // eigener Prio-Text fuer ein Display
-      String err = setZonePrio(zone, it.s, blink);
+      String err = setZonePrio(zone, it.s, blink, it.speed);
       if (err.length()) Serial.printf("[app] Prio-Text abgelehnt: %s\n", err.c_str());
       return;
     }
   }
   if (it.prio) {                       // Prio: dauerhaft; leerer Text beendet ihn
-    setPrio(it.s, blink);
+    setPrio(it.s, blink, it.speed);
     return;
   }
   if (!it.s.length() || !textOn) return;
@@ -222,13 +235,22 @@ void App::addText(const String& payload) {
   if ((int)queue.size() < TEXT_QUEUE) queue.push_back(it);
 }
 
-void App::setPrio(const String& text, bool blink) {
+String App::setScrollMs(int ms) {
+  if (!speedOk(ms)) return String("Tempo: ") + SCROLL_MIN + ".." + SCROLL_MAX + " ms pro Pixel";
+  scrollMs = ms;
+  saveFlags();
+  forceAll();
+  return "";
+}
+
+void App::setPrio(const String& text, bool blink, uint16_t speed) {
   String t = text;
   t.trim();
   if (t.length() > 300) t = t.substring(0, 300);
   if (t.length() && t != prioText && onPrio) onPrio();
   prioText = t;
   prioBlink = blink && t.length();
+  prioSpeed = t.length() && speedOk(speed) ? speed : 0;
   prioW = disp0.textWidth(prioText.c_str());
   prioT0 = millis();
   bool requeued = false;
@@ -253,6 +275,8 @@ void App::saveFlags() {
   p.putBool("textOn", textOn);
   p.putString("prio", prioText);
   p.putBool("prioBlink", prioBlink);
+  p.putUShort("prioSpeed", prioSpeed);
+  p.putUShort("speed", scrollMs);
   p.end();
 }
 
@@ -316,6 +340,7 @@ void App::stateJson(JsonObject o) {
   o["prio_blink"] = prioBlink;
   o["services_on"] = svcOn;
   o["text_on"] = textOn;
+  o["scroll_ms"] = scrollMs;
   o["queue"] = (int)queue.size();
   if (zones.size() > 1 || (link && link->role == ROLE_MASTER)) {
     JsonArray za = o["zones"].to<JsonArray>();

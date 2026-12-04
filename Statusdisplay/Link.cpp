@@ -1,6 +1,7 @@
 // Link.cpp - Verbund ueber ESP-NOW
 #include "Link.h"
 #include "OnlineUpdate.h"
+#include "Beeper.h"
 #include <cstddef>
 #include "Display.h"
 #include "config.h"
@@ -395,7 +396,11 @@ void Link::handle(const uint8_t* src, const uint8_t* data, int len, int rssi, ui
   }
   if (!fromMaster) return;
   if (h->type == T_BEEP) {                          // Master: Ton fuer Fehler/Stoerung
-    if (blen >= 1 && onBeep) onBeep(body[0]);
+    if (blen >= 1 && onBeep) {                      // ab v3.27 optional die Melodie hinter dem Muster
+      String m;
+      if (blen > 1) { m.reserve(blen); for (int i = 1; i < blen; i++) m += (char)body[i]; }
+      onBeep(body[0], m);
+    }
     return;
   }
   if (h->type == T_UPDATE) {                        // Master bietet seine Firmware an
@@ -578,7 +583,7 @@ void Link::sendText(SlaveInfo& s, const ZoneOut& o, uint8_t bright, bool on, uin
     tb.flags = (on ? F_ON : 0) | (o.blink ? F_BLINK : 0);
     tb.rep = o.rep;
     tb.el = now - o.t0;
-    tb.speed = SCROLL_MS;
+    tb.speed = o.speed ? o.speed : SCROLL_MS;
     tb.hash = hash;
     tb.total = total;
     tb.off = off;
@@ -606,7 +611,7 @@ void Link::push(int i, Display& vd, const ZoneOut& o, uint8_t bright, bool on, u
     }
     uint32_t h = linkHash(t);
     bool changed = !s.sentText || h != s.sentHash || o.t0 != s.sentT0 || (uint8_t)o.blink != s.sentBlink ||
-                   o.rep != s.sentRep || bright != s.sentBright || (uint8_t)on != s.sentOn;
+                   o.rep != s.sentRep || o.speed != s.sentSpeed || bright != s.sentBright || (uint8_t)on != s.sentOn;
     if (!changed && !due) return;
     sendText(s, o, bright, on, now, h);
     s.sentText = true;
@@ -614,6 +619,7 @@ void Link::push(int i, Display& vd, const ZoneOut& o, uint8_t bright, bool on, u
     s.sentT0 = o.t0;
     s.sentBlink = o.blink;
     s.sentRep = o.rep;
+    s.sentSpeed = o.speed;
   } else {
     const uint8_t* f = vd.frame();
     int nb = vd.frameBytes();
@@ -731,14 +737,18 @@ String Link::update(const String& sIn) {
   return "";
 }
 
-void Link::beepSlaves(uint8_t pattern) {
+void Link::beepSlaves(uint8_t pattern, const String& rtttl) {
   if (role != ROLE_MASTER) return;
   uint32_t now = millis();
+  uint8_t b[1 + RTTTL_LINK_MAX];
+  b[0] = pattern;
+  int n = (int)rtttl.length() <= RTTTL_LINK_MAX ? rtttl.length() : 0;   // zu lang: Slave spielt das Muster
+  if (n) memcpy(b + 1, rtttl.c_str(), n);
   for (auto& s : slaves) {
     if (!online(s, now) || zeroMac(s.mac)) continue;
     uint8_t d[3];
     serialBytes(s.serial, d);
-    send(s.mac, T_BEEP, &pattern, 1, d);
+    send(s.mac, T_BEEP, b, 1 + n, d);
   }
 }
 

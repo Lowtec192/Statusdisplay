@@ -207,7 +207,7 @@ Die **Live-Vorschau** zeigt beim Master alle Displays untereinander wie im Rack 
 
 ### Firmware an die Slaves übertragen
 
-**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.26). Dazu
+**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.27). Dazu
 kommt automatisch eine **Build-Kennung** (8 Hex-Zeichen aus der SHA-256 der Firmware, steht unter Werte → System). Damit
 erkennt der Master auch einen Slave als veraltet, der dieselbe Nummer, aber einen anderen Stand hat, z. B. wenn du selbst
 etwas änderst und neu kompilierst, ohne die Nummer zu erhöhen.
@@ -280,7 +280,21 @@ Ist die Luft wieder sauber, verschwindet die Meldung von selbst.
 Nach dem Start lernt der Sensor 10 min, solange gibt es keinen Alarm. Einstellbar unter Einstellungen → Rack-Sensor
 (an/aus, Schwelle, „Neu lernen“). **Ersetzt keinen Rauchmelder.**
 
-## Beeper bei Störungen (passiver Summer)
+## Beeper bei Störungen (Summer)
+
+**Summer-Typ** (Einstellungen → Hardware → Typ):
+- **passiv** (Piezo ohne eigene Elektronik): Töne mit Tonhöhe, Lautstärke einstellbar, eigene Melodien möglich.
+- **aktiv, HIGH = an**: Summer mit eingebautem Oszillator direkt bzw. über Transistor; piept nur an/aus.
+- **aktiv, LOW = an**: die üblichen 3-Pin-Summer-**Module** (Transistor auf der Platine schaltet bei LOW).
+
+Ein aktiver Summer piept nur Rhythmen: kurz (Info, OK), doppelt (Fehler, Störung), im Takt (Alarm); eine Melodie
+wird zu ihrem Rhythmus. Die Lautstärke-Auswahl verschwindet dann.
+
+**Eigene Melodien (RTTTL):** Unter Beeper bei Störungen → „Eigene Melodien“ kann jedes Tonmuster durch eine
+RTTTL-Zeile ersetzt werden – das Format der alten Nokia-Klingeltöne, z. B.
+`Tetris:d=4,o=5,b=160:e6,8b,8c6,8d6,16e6,16d6,8c6,8b,a`. Mit ▶ anhören. Direkt abspielen:
+REST `POST /api/beep {"rtttl":"…"}`, MQTT `cmd/beep` mit der RTTTL-Zeile. Slaves spielen die Melodie mit
+(bis 220 Zeichen, längere: das eingebaute Muster).
 
 Ein passiver Summer (Piezo) an einem freien Pin, z. B. **D2 (GPIO 2)** und GND. Ein kleiner Piezo geht direkt, ein
 magnetischer Summer oder ein lauterer Piezo besser über einen Transistor (BC547 / kleiner MOSFET, Basis über 1 kΩ) an 5 V.
@@ -368,6 +382,25 @@ Danach erscheinen die Werte unter **Werte** → **Feinstaubsensor** (nach dem n�
 Im Dienste-Editor bei **Quelle** den Messwert wählen, z. B. `SDS_P2` (PM2,5), `SDS_P1` (PM10) oder `BME280_temperature`.
 Ein Dienst mit Quelle wird automatisch vom Sensor gefüttert. Luftdruck kommt in Pa und wird in hPa umgerechnet.
 Als Timeout passt etwa das Vierfache des Sendeintervalls (z. B. 600 s), dann zeigt die Übersicht einen Sensorausfall an.
+
+## 3D-Drucker (Klipper / Moonraker)
+
+Unter **Werte → 3D-Drucker** bis zu drei Drucker mit Klipper eintragen: Name, Adresse (IP oder Name, ohne Port gilt
+Moonrakers 7125, z. B. `192.168.1.20` oder `drucker.local:80`) und optional einen **API-Key** (leer = ohne Anmeldung,
+z. B. über `trusted_clients`). Das Display fragt Moonraker direkt ab (nur Master/Einzelgerät): alle 10 s während
+des Drucks, sonst alle 30 s, ausgeschaltet/nicht erreichbar alle 60 s.
+
+Daraus entstehen Messwerte, die im Dienste-Editor als **Quelle** auswählbar sind (Gruppe „3D-Drucker“):
+
+| Quelle | Inhalt |
+|---|---|
+| `kl_<name>` | Fortschritt in % mit Zustand: „42% 1:20 h“ (grün), „Pause 42%“ (gelb), „Fehler“ (rot), sonst „bereit“ / „fertig“ |
+| `kl_<name>_duese`, `kl_<name>_bett` | Temperatur in °C |
+| `kl_<name>_rest` | Restzeit in Minuten (nur während des Drucks) |
+
+Als Dienst vom Typ **Balken** zeigt `kl_<name>` den Fortschritt als Balken. **Druck fertig** kommt als Lauftext
+(„AM8: Druck fertig - benchy.gcode (1:20 h)“) mit Ton „ok“; **Fehler** oder **Pause** sind eine Störung, die piept, bis
+sie quittiert ist (abschaltbar: Beeper → „3D-Drucker: Fehler oder pausiert“). Bambu-Drucker: über ioBroker anbinden.
 
 ## openSenseMap (Außenwerte)
 
@@ -468,6 +501,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `Sensor.h/.cpp` | BME280/BMP280/BME680/BME688 (eigener Treiber), Rack-Werte, Geruchsalarm |
 | `Beeper.h/.cpp` | passiver Summer: Tonfolgen, Störungen sammeln, Wiederholen, Quittieren |
 | `Rss.h/.cpp` | mehrere RSS/Atom-Feeds, Abruf im Hintergrund-Task |
+| `Klipper.h/.cpp` | 3D-Drucker mit Klipper/Moonraker: Status abfragen, Messwerte `kl_*`, Druck fertig/Fehler |
 | `History.h/.cpp` | Verlauf CPU-Last, Temperatur, WLAN-Signal, freier Speicher (2 h je Minute, 24 h je 5 min, nur RAM) für Werte → Verlauf |
 | `OnlineUpdate.h/.cpp` | Online-Update aus den GitHub-Releases (prüfen, laden, SHA-256), auch für Slaves mit anderem Chip |
 | `GithubCerts.h` | Root-Zertifikate für github.com / release-assets.githubusercontent.com |
@@ -479,7 +513,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 ## Für Entwickler: Host-Tests
 
 Der Ordner `tests/` baut die Firmware für den PC (g++ mit AddressSanitizer/UndefinedBehaviorSanitizer) gegen
-Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 24 Testreihen laufen – vom RSS-Parser bis zum
+Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 25 Testreihen laufen – vom RSS-Parser bis zum
 kompletten Verbund aus Master und zwei Slaves. Voraussetzung: Linux oder WSL mit g++, git und `timeout`.
 
 ```
@@ -586,7 +620,8 @@ Jede Seite teilt sich die 96 px selbst auf. Mit 2–3 Diensten pro Seite passen 
 |---|---|---|
 | `svc/<key>` | `42` · `ok`/`warn`/`err` · `true`/`false` · Text · JSON `{"v":42,"t":"21°","s":"warn"}` | Wert für einen Dienst (am besten retained) |
 | `text` | Text oder JSON `{"text":"…","repeat":2}` | Lauftext (einmal bzw. `repeat`-mal) |
-| `text` | JSON `{"text":"…","prio":true,"blink":true}` | **Prio-Text**: steht dauerhaft, kein Umschalten mehr; `{"text":"","prio":true}` beendet ihn. Mit `"zone":"Flur"` (Name, Seriennummer oder `M`) nur für dieses Display |
+| `text` | JSON `{"text":"…","prio":true,"blink":true}` | **Prio-Text**: steht dauerhaft, kein Umschalten mehr; `{"text":"","prio":true}` beendet ihn. Mit `"zone":"Flur"` (Name, Seriennummer oder `M`) nur für dieses Display. Mit `"speed":20` (ms pro Pixel, 10..120) läuft dieser Text schneller/langsamer als eingestellt |
+| `cmd/scroll_ms` | `30` | **Lauftext-Tempo** für alle Texte und Displays (ms pro Pixel, 10..120, kleiner = schneller; Anzeige-Seite → Text senden → Tempo) |
 | `cmd/brightness` | `0`–`15`, `-1` = automatisch | Helligkeit |
 | `cmd/mode` | `auto` · `clock` · `overview` · `news` · `off` | Anzeigemodus |
 | `cmd/rss` | JSON, siehe unten | RSS-Feed einstellen (im Flash gespeichert) |

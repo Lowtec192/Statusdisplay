@@ -10,6 +10,7 @@ WiFiClass WiFi;
 std::string WiFiClient::inbox, WiFiClient::outbox, WiFiClient::lastHost;
 bool WiFiClient::up = true;
 std::map<std::string, FakeResp> g_http;
+std::map<std::string, std::string> g_httpHdr;
 std::map<std::string, std::string> g_nvs;
 #include "esp_now.h"
 std::vector<AirPkt> g_air;
@@ -37,7 +38,9 @@ size_t Print::printf(const char* f, ...) { char b[512]; va_list a; va_start(a, f
 SPIClass SPI;
 int g_cs = 1; std::string g_spi; uint8_t g_reg[64][8]; int g_int = -1; int g_nmod = 12;
 void pinMode(uint8_t, uint8_t) {}
+int g_watchPin = -1; std::vector<std::pair<uint32_t, uint8_t>> g_pinEv;   // Test: Summer-Pin beobachten
 void digitalWrite(uint8_t pin, uint8_t v) {
+  if (pin == g_watchPin) { g_pinEv.push_back({millis(), v}); return; }
   if (v == HIGH && g_cs == LOW) {
     int n = g_spi.size() / 2;
     for (int i = 0; i < n; i++) { uint8_t r = g_spi[2*i], d = g_spi[2*i+1];

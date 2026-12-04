@@ -20,6 +20,9 @@
   <label style="margin:0"><input type="checkbox" id="tb" disabled> blinken</label>
   <select id="tz" disabled style="display:none;width:auto" title="Prio-Text für alle Displays (laut Szenen) oder nur für eines"></select>
   <span class="sp" style="flex:1"></span><button onclick="cmd({clear:true})" title="wartende und laufende Lauftexte verwerfen">Leeren</button></div>
+ <div class="row" title="gilt für alle Lauftexte und alle Displays; per REST/MQTT kann ein Text mit &quot;speed&quot; abweichen"><label style="margin:0;white-space:nowrap">Tempo</label>
+  <span class="muted" style="font-size:12px">langsam</span><input type="range" id="tsp" min="10" max="120" step="2" dir="rtl" style="flex:1" oninput="$('tspv').textContent=this.value+' ms/Pixel'" onchange="cmd({scroll_ms:+this.value})"><span class="muted" style="font-size:12px">schnell</span>
+  <b id="tspv" style="min-width:86px;text-align:right;font-weight:500">–</b></div>
  <div id="prioBox"><b>Prio-Text aktiv</b><div id="prioList"></div></div>
 </section>
 <section class="full" id="secSvc"><h2>Dienste<label class="sw" title="Übersicht im Auto-Wechsel zeigen"><span>aktiv</span><input type="checkbox" id="swSvc" onchange="cmd({services_on:this.checked})"><i></i></label></h2>
@@ -125,7 +128,7 @@ function render(){const s=st,a=s.app,r=s.rss;
  $('hdr').title=$('hdr').textContent;
  $('modes').innerHTML=MODES.map(([k,t])=>`<button class="${a.mode===k?'on':''}" onclick="cmd({mode:'${k}'})">${t}</button>`).join('');
  if(!brDrag){$('br').value=a.brightness;$('bv').textContent=a.brightness}$('ba').checked=a.bright_auto;
- $('swText').checked=a.text_on;$('swSvc').checked=a.services_on;$('swRss').checked=r.enabled;
+ $('swText').checked=a.text_on;if(a.scroll_ms&&document.activeElement!==$('tsp')){$('tsp').value=a.scroll_ms;$('tspv').textContent=a.scroll_ms+' ms/Pixel'}$('swSvc').checked=a.services_on;$('swRss').checked=r.enabled;
  $('secText').classList.toggle('off',!a.text_on);$('secSvc').classList.toggle('off',!a.services_on);$('secRss').classList.toggle('off',!r.enabled);
  prioRows(a);prioTargets(a.zones);
  $('schedinfo').innerHTML=(a.sched_off?(a.on?'Zeitplan: aus – Prio-Text hält das Display an':'<span style="color:var(--warn)">Display aus laut Zeitplan</span>'):
@@ -168,16 +171,18 @@ const SNAME={SDS_P1:'PM10',SDS_P2:'PM2,5',SPS30_P0:'PM1',SPS30_P1:'PM10',SPS30_P
  BME280_temperature:'Temperatur',BME280_humidity:'Luftfeuchte',BME280_pressure:'Luftdruck',SHT3X_temperature:'Temperatur',
  SHT3X_humidity:'Luftfeuchte',DHT22_temperature:'Temperatur',DHT22_humidity:'Luftfeuchte',signal:'WLAN-Signal',
  samples:'Messzyklen',min_micro:'min. Zykluszeit',max_micro:'max. Zykluszeit',interval:'Intervall'};
+let KLV=[];
 function srcSelect(cur,i){const opt=(v,t)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`;
  let h=`<select style="width:190px" onchange="ed[${i}].src=this.value">`+opt('','MQTT / REST');
  if(RACK.length)h+='<optgroup label="Rack-Sensoren">'+RACK.map(v=>opt(v.type,v.label)).join('')+'</optgroup>';
  if(SENS.length)h+='<optgroup label="Feinstaubsensor">'+SENS.map(t=>opt(t,t+(SNAME[t]?' – '+SNAME[t]:''))).join('')+'</optgroup>';
  if(OSMV.length)h+='<optgroup label="openSenseMap">'+OSMV.map(v=>opt(v.type,v.label.replace(/^openSenseMap – /,''))).join('')+'</optgroup>';
- if(cur&&!SENS.includes(cur)&&!RACK.some(v=>v.type===cur)&&!OSMV.some(v=>v.type===cur))h+=`<optgroup label="eingestellt">${opt(cur,cur+' (nicht empfangen)')}</optgroup>`;
+ if(KLV.length)h+='<optgroup label="3D-Drucker (Klipper)">'+KLV.map(v=>opt(v.type,v.label)).join('')+'</optgroup>';
+ if(cur&&!SENS.includes(cur)&&!RACK.some(v=>v.type===cur)&&!OSMV.some(v=>v.type===cur)&&!KLV.some(v=>v.type===cur))h+=`<optgroup label="eingestellt">${opt(cur,cur+' (nicht empfangen)')}</optgroup>`;
  return h+'</select>'}
 async function editStart(){const j=await loadIcons();if(!j)return;
  edP=(j.pages||[]).map(p=>({...p}));while(edP.length<MAXP)edP.push({name:'',on:true});edSec=j.page_sec||15;edTit=j.page_titles!==false;edSep=j.separator??1;edAl=j.align??1;
- try{const v=(await (await fetch('/api/sensor')).json()).values;SENS=v.filter(x=>!x.label).map(x=>x.type);RACK=v.filter(x=>x.label&&!x.type.startsWith('osm_'));OSMV=v.filter(x=>x.type.startsWith('osm_'))}catch(e){SENS=[];RACK=[];OSMV=[]}ed=j.services.map(x=>({...x}));$('svcview').style.display='none';$('svced').style.display='block';$('svcFoot').style.display='';drawEd()}
+ try{const v=(await (await fetch('/api/sensor')).json()).values;SENS=v.filter(x=>!x.label).map(x=>x.type);RACK=v.filter(x=>x.label&&!x.type.startsWith('osm_')&&!x.type.startsWith('kl_'));OSMV=v.filter(x=>x.type.startsWith('osm_'));KLV=v.filter(x=>x.type.startsWith('kl_'))}catch(e){SENS=[];RACK=[];OSMV=[];KLV=[]}ed=j.services.map(x=>({...x}));$('svcview').style.display='none';$('svced').style.display='block';$('svcFoot').style.display='';drawEd()}
 function editEnd(){ed=null;clearTimeout(AS.secSvc.t);AS.secSvc.pend=0;$('svced').style.display='none';$('svcFoot').style.display='none';$('svcview').style.display='block'}
 function drawEd(){const names=Object.keys(ICONS);
  let h='<div class="tw"><table class="ed"><tr><th></th><th>Name</th><th>Icon</th><th>Typ</th><th>Seite</th><th>min / Einheit</th><th>max / Stellen</th><th>Timeout s</th><th title="leer = Werte kommen per MQTT/REST">Quelle</th><th></th></tr>';

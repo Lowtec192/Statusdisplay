@@ -23,6 +23,14 @@
   Danach im Dienste-Editor bei <b>Quelle</b> den Messwert auswählen. 📌 merkt einen Messwert über Neustarts hinweg.</p>
  <div class="tw"><table class="ed" id="sens"></table></div>
 </section>
+<section class="full noslave" id="vKlip"><h2>3D-Drucker (Klipper)</h2>
+ <p class="muted" style="margin:0 0 8px">Status direkt von <b>Moonraker</b> (Mainsail/Fluidd) im LAN – Adresse als IP oder Name, ohne Port gilt 7125.
+  Danach im Dienste-Editor bei <b>Quelle</b> z. B. <code>kl_am8</code> wählen (Fortschritt mit Zustand und Restzeit) oder <code>kl_am8_duese</code> / <code>_bett</code> / <code>_rest</code>.
+  „Druck fertig“ kommt als Lauftext mit Ton, Fehler oder Pause als Störung (Einstellungen → Hardware → Beeper).</p>
+ <div class="tw"><table id="kEd"></table></div>
+ <div class="row"><button onclick="kAdd()" id="kAddBtn">Drucker hinzufügen</button><button class="p" onclick="kSave()">Speichern</button><button onclick="kPost({action:'refresh'})">Jetzt abrufen</button><span class="muted" id="kInfo"></span></div>
+ <div class="tw"><table id="kList" style="margin-top:10px"></table></div>
+</section>
 <section class="full noslave" id="vOsm"><h2>openSenseMap – Außenwerte<label class="sw" title="Messwerte regelmäßig abrufen"><span>aktiv</span><input type="checkbox" id="oOn" onchange="osmSave()"><i></i></label></h2>
  <p class="muted" style="margin:0 0 8px">Messwerte einer senseBox von <a href="https://opensensemap.org" target="_blank" rel="noopener" style="color:var(--acc)">opensensemap.org</a> – ohne Konto.
   Auf der Karte eine Box anklicken und den Link aus der Adresszeile (oder nur die ID) hier einfügen.
@@ -81,6 +89,28 @@ async function loadSens(){if(document.hidden)return;try{const j=await (await fet
    <td class="muted">${SNAME[v.type]||''}</td><td>${v.seen?esc(v.value):notSeen}</td><td class="muted">${v.seen?dur(v.age):''}</td></tr>`).join('')+
   (j.id?`<tr><td></td><td colspan="4" class="muted">Sensor ${esc(j.id)} · ${esc(j.firmware)}</td></tr>`:'')
   :'<tr><td class="muted">Noch keine Daten empfangen. Der Sensor sendet je nach Einstellung alle 2–3 Minuten.</td></tr>'}catch(e){}}
+// ---- 3D-Drucker (Klipper/Moonraker)
+let KL=null,KE=null;
+function kRow(p,i){return `<tr><td><input type="text" value="${esc(p.name||'')}" placeholder="Name, z. B. AM8" maxlength="24" oninput="KE[${i}].name=this.value"></td>
+ <td><input type="text" value="${esc(p.host||'')}" placeholder="192.168.1.20 oder drucker.local:7125" oninput="KE[${i}].host=this.value"></td>
+ <td><input type="password" value="${esc(p.key||'')}" placeholder="API-Key (optional)" autocomplete="off" oninput="KE[${i}].key=this.value"></td>
+ <td><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" ${p.on!==false?'checked':''} onchange="KE[${i}].on=this.checked"> an</label></td>
+ <td><button onclick="KE.splice(${i},1);kDrawEd()" title="entfernen">✕</button></td></tr>`}
+function kDrawEd(){$('kEd').innerHTML=KE.length?'<tr><th>Name</th><th>Adresse</th><th>API-Key</th><th></th><th></th></tr>'+KE.map(kRow).join(''):'<tr><td class="muted">Noch kein Drucker eingetragen.</td></tr>';$('kAddBtn').disabled=KE.length>=3}
+function kAdd(){KE.push({name:'',host:'',key:'',on:true});kDrawEd()}
+async function kPost(b){try{const j=await (await fetch('/api/klipper',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
+ toast(j.ok?(b.action?'wird abgerufen …':'gespeichert'):'Drucker: '+j.msg);if(j.ok&&!b.action)KE=null}catch(e){toast('Fehler beim Speichern')}loadKlip();setTimeout(loadKlip,3000)}
+function kSave(){kPost({printers:KE.map(p=>({name:p.name.trim(),host:p.host.trim(),key:p.key,on:p.on!==false}))})}
+const KSC={printing:'var(--ok)',paused:'var(--warn)',error:'var(--err)',complete:'var(--acc)'};
+async function loadKlip(){if(document.hidden&&KL)return;try{KL=await (await fetch('/api/klipper')).json()}catch(e){return}
+ if(!KE||!document.activeElement||!$('kEd').contains(document.activeElement)){if(!KE){KE=KL.printers.map(p=>({name:p.name,host:p.host,key:p.key,on:p.on}));kDrawEd()}}
+ $('kInfo').textContent=KL.busy?'wird abgerufen …':'';
+ const P=KL.printers;
+ $('kList').innerHTML=P.length?'<tr><th>Drucker (Quelle)</th><th>Zustand</th><th>Fortschritt</th><th>Düse</th><th>Bett</th><th>Abruf</th></tr>'+P.map(p=>{
+  const st=p.error?`<span style="color:var(--err)">${esc(p.error)}</span>`:p.state?`<span style="color:${KSC[p.state]||'var(--txt)'}">${esc(p.state_text)}</span>`+(p.file?` <span class="muted">${esc(p.file)}</span>`:''):'<span class="muted">–</span>';
+  const pr=p.state==='printing'||p.state==='paused'?`<div style="display:flex;gap:8px;align-items:center"><div style="flex:1;min-width:80px;height:8px;background:var(--line);border-radius:4px"><div style="width:${p.progress}%;height:100%;background:${KSC[p.state]};border-radius:4px"></div></div>${p.progress}%</div><span class="muted">${p.remain?'noch '+esc(p.remain):''}${p.layers?` · Schicht ${p.layer}/${p.layers}`:''}</span>`:(p.duration&&p.state==='complete'?`<span class="muted">${esc(p.duration)}</span>`:'');
+  const t=(v,s)=>v==null?'–':`${v.toFixed(1)} °C`+(s>0?` <span class="muted">/ ${Math.round(s)}</span>`:'');
+  return `<tr class="${p.on?'':'stale'}"><td><b>${esc(p.name)}</b><br><code>${esc(p.source)}</code></td><td>${st}</td><td>${pr}</td><td>${t(p.nozzle,p.nozzle_target)}</td><td>${t(p.bed,p.bed_target)}</td><td class="muted">${p.ago!=null?'vor '+dur(p.ago):''}</td></tr>`}).join(''):''}
 // ---- openSenseMap
 let OSM=null;
 const EXPO={outdoor:'draußen',indoor:'drinnen',mobile:'mobil'};
@@ -188,6 +218,6 @@ document.querySelectorAll('#hRange button').forEach(b=>b.onclick=()=>{HR=b.datas
 ['hc1','hc2'].forEach((id,k)=>{const c=$(id);c.addEventListener('mousemove',e=>{hHover[k]=e.offsetX;hDraw()});c.addEventListener('mouseleave',()=>{hHover[k]=null;hDraw()})});
 addEventListener('resize',hDraw);hLoad();setInterval(hLoad,30000);
 vFaults();setInterval(vFaults,3000);
-role();refreshInfo();setInterval(refreshInfo,2000);envLoad();setInterval(envLoad,5000);loadSens();setInterval(loadSens,10000);loadOsm();setInterval(loadOsm,10000);loadInbox();setInterval(loadInbox,5000);
+role();refreshInfo();setInterval(refreshInfo,2000);envLoad();setInterval(envLoad,5000);loadSens();setInterval(loadSens,10000);loadOsm();setInterval(loadOsm,10000);loadKlip();setInterval(loadKlip,5000);loadInbox();setInterval(loadInbox,5000);
 </script>
 </body></html>

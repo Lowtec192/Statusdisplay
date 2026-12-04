@@ -147,7 +147,9 @@ void App::drawTick(Zone& z, uint32_t now) {
   Ticker& t = z.tk;
   int W = d.W;
   uint32_t el = now - t.t0;
-  if (!z.out.text || z.out.t0 != t.t0 || z.out.blink || !z.out.rep) {   // Funk: Slave laesst den Text selbst laufen
+  uint16_t sp = speedOf(t.it.speed);
+  if (!z.out.text || z.out.t0 != t.t0 || z.out.blink || !z.out.rep || z.out.speed != sp) {   // Funk: Slave laesst den Text selbst laufen
+    z.out.speed = sp;
     z.out.text = true;
     z.out.s = t.it.s;
     z.out.w = t.w;
@@ -162,8 +164,8 @@ void App::drawTick(Zone& z, uint32_t now) {
     if (el > 3000UL * t.it.rep) endTick(z);
     return;
   }
-  uint32_t steps = el / SCROLL_MS;
-  frameIn(SCROLL_MS - el % SCROLL_MS);                        // naechster Pixelschritt
+  uint32_t steps = el / sp;
+  frameIn(sp - el % sp);                                      // naechster Pixelschritt
   uint32_t span = W + t.w;
   if (steps >= span * t.it.rep) {
     endTick(z);
