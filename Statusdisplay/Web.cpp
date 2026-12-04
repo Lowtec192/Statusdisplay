@@ -36,6 +36,7 @@ static WebServer server(80);
 float g_loopLoad = 0;
 float g_loadPart[LOAD_PARTS] = {0};
 float g_loopMaxMs = 0;
+float g_fps = 0;
 static const char* LOAD_NAMES[LOAD_PARTS] = {"web", "net", "link", "sensor", "draw", "show", "other"};
 uint32_t g_testUntil = 0;
 static bool bodyJson(WebServer& srv, JsonDocument& doc);
@@ -1174,6 +1175,7 @@ void WebUi::handleSettingsGet() {
   JsonObject lp = i["load_parts"].to<JsonObject>();
   for (int k = 0; k < LOAD_PARTS; k++) lp[LOAD_NAMES[k]] = roundf(g_loadPart[k] * 10) / 10;
   i["load_max_ms"] = roundf(g_loopMaxMs * 10) / 10;
+  i["fps"] = roundf(g_fps * 10) / 10;
   i["chip"] = mcuName(BOARD_MCU);
   i["cpu_mhz"] = getCpuFrequencyMhz();
   String s;

@@ -4,6 +4,15 @@
 #include <SPI.h>
 #include "Fonts.h"
 
+// Bild-Takt: gezeichnet wird nicht bei jedem Schleifendurchlauf, sondern nur, wenn sich das Bild
+// aendern kann. Zeichenfunktionen mit Bewegung (Lauftext, Blinken) melden mit frameIn(), in wie vielen
+// ms der naechste Schritt faellig ist; sonst spaetestens nach FRAME_MAX_MS (config.h). Siehe loop().
+extern uint32_t g_frameNext;
+inline void frameIn(uint32_t ms) {
+  uint32_t t = millis() + ms;
+  if ((int32_t)(t - g_frameNext) < 0) g_frameNext = t;
+}
+
 class Display {
 public:
   static const int H = 8;

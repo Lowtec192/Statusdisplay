@@ -52,7 +52,7 @@ function sysInfo(i){
  const t=i.temp,tc=t>75?'var(--err)':t>60?'var(--warn)':'var(--txt)',lc=i.load>80?'var(--err)':i.load>50?'var(--warn)':'var(--txt)';
  $('sys').innerHTML=[['Firmware','v'+i.version+(i.build?` <span class="muted">(Build ${i.build})</span>`:'')],['CPU',`${esc(i.chip||'ESP32-C6')}, ${i.cpu_mhz} MHz`],
   ['CPU-Temperatur',t==null?'–':`<span style="color:${tc}">${t.toFixed(1)} °C</span>`],
-  ['Last Hauptschleife',`<span style="color:${lc}">${i.load.toFixed(1)} %</span>`+(i.load_max_ms!=null?` <span class="muted">(längster Durchlauf ${i.load_max_ms} ms)</span>`:'')],
+  ['Last Hauptschleife',`<span style="color:${lc}">${i.load.toFixed(1)} %</span>`+(i.load_max_ms!=null?` <span class="muted">(längster Durchlauf ${i.load_max_ms} ms${i.fps!=null?`, ${i.fps} Bilder/s`:''})</span>`:'')],
   ...(i.load_parts?[['… davon',Object.entries({web:'Webserver',net:'WLAN/MQTT/Abrufe',link:'Verbund',sensor:'Sensor',draw:'Zeichnen',show:'Ausgabe Matrix',other:'Rest'})
    .map(([k,n])=>`${n} ${(i.load_parts[k]||0).toFixed(1)}`).join(' · ')+' %']]:[]),
   ['Heap frei',`${Math.round(i.heap/1024)} kB (min. ${Math.round(i.heap_min/1024)} kB, größter Block ${i.diag?Math.round(i.diag.heap_block/1024):'?'} kB)`],

@@ -52,6 +52,14 @@ int main() {
   JsonDocument st; deserializeJson(st, req("/api/settings", HTTP_GET, ""));
   CHECK(st["cfg"]["ant_select"] == true, "C6: Antennenwahl intern/extern bleibt");
   CHECK(std::string(BOARD_NAME) == "XIAO ESP32-C6" && verbund.myMcu == MCU_ESP32C6, "Profil nach Chip gewaehlt: XIAO ESP32-C6, meldet ESP32-C6");
+  // Bild-Takt: ohne Bewegung ~25 Bilder/s (FRAME_MAX_MS 40), mit Lauftext ein Bild je Pixelschritt (30 ms)
+  for (int t = 0; t < 4200; t += 2) { loop(); delay(2); }
+  float idleFps = g_fps;
+  req("/api/text", HTTP_POST, R"({"text":"Ein langer Lauftext, der ueber das ganze Display scrollt und den Takt bestimmt","prio":true})");
+  for (int t = 0; t < 4200; t += 2) { loop(); delay(2); }
+  std::cout << "Bilder/s ohne Bewegung " << idleFps << ", mit Lauftext " << g_fps << ", Last " << g_loopLoad << " %\n";
+  CHECK(idleFps > 15 && idleFps < 30, "ohne Bewegung: hoechstens alle 40 ms gezeichnet (statt bei jedem Durchlauf)");
+  CHECK(g_fps > 25 && g_fps < 40, "mit Lauftext: ein Bild je Pixelschritt (~33/s)");
   CHECK(!server.delayOn, "Webserver wartet nicht in handleClient() (sonst zaehlt 1 ms je Durchlauf als Last)");
   std::cout << (fails ? "FEHLER " : "ALLES OK ") << fails << "\n";
   return fails ? 1 : 0;

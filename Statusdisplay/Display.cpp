@@ -2,6 +2,8 @@
 #include "Display.h"
 #include "Icons.h"
 
+uint32_t g_frameNext = 0;
+
 static const uint8_t REG_DIGIT0 = 0x01, REG_DECODE = 0x09, REG_INTENSITY = 0x0A,
                      REG_SCANLIMIT = 0x0B, REG_SHUTDOWN = 0x0C, REG_TEST = 0x0F;
 
@@ -153,13 +155,19 @@ void Display::show() {
 // ------------------------------------------------------------- Zeichnen
 void Display::loopText(const char* s, int w, uint32_t el, bool blink, uint16_t msPerPx) {
   clear();
-  if (blink && (el % 1000) >= 650) return;
+  if (blink) {
+    uint32_t ph = el % 1000;
+    frameIn(ph < 650 ? 650 - ph : 1000 - ph);               // naechster Wechsel an/aus
+    if (ph >= 650) return;
+  }
   if (w <= W) {
     text(s, (W - w) / 2);
     return;
   }
+  uint32_t mp = msPerPx ? msPerPx : 1;
+  frameIn(mp - el % mp);                                     // naechster Pixelschritt
   uint32_t span = W + w;
-  text(s, W - (int)((el / (msPerPx ? msPerPx : 1)) % span));
+  text(s, W - (int)((el / mp) % span));
 }
 
 void Display::pixel(int x, int y, bool on) {

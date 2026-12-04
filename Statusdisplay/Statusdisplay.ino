@@ -195,7 +195,7 @@ void setup() {
 // CPU-Last der Hauptschleife: Arbeitszeit / Gesamtzeit, gemittelt ueber 2 s, dazu die Anteile der
 // einzelnen Teile (LOAD_*) und der laengste Durchlauf. Gemessen wird Wandzeit: unterbricht der
 // WLAN-Stack die Schleife, zaehlt das beim gerade laufenden Teil mit.
-static uint32_t busyUs = 0, winStartUs = 0, partUs[LOAD_PARTS], lapUs = 0, maxUs = 0;
+static uint32_t busyUs = 0, winStartUs = 0, partUs[LOAD_PARTS], lapUs = 0, maxUs = 0, frames = 0;
 static inline void lap(int part) {
   uint32_t t = micros();
   partUs[part] += t - lapUs;
@@ -212,6 +212,8 @@ static void loadMeasure(uint32_t workStartUs) {
     g_loopLoad = busyUs * 100.0f / win;
     for (int i = 0; i < LOAD_PARTS; i++) { g_loadPart[i] = partUs[i] * 100.0f / win; partUs[i] = 0; }
     g_loopMaxMs = maxUs / 1000.0f;
+    g_fps = frames * 1000000.0f / win;
+    frames = 0;
     busyUs = 0;
     maxUs = 0;
     winStartUs = t;
@@ -301,16 +303,23 @@ void loop() {
     if (v.length()) fwOnline.install(disp, v);
   }
   lap(LOAD_OTHER);
-  if (verbund.role == ROLE_SLAVE) slaveUpdate(now);
-  else app.update();
-  lap(LOAD_DRAW);
-  if (g_testUntil) {                     // Testbild aus der Web-UI (Einstellungen -> Hardware)
-    if ((int32_t)(g_testUntil - now) > 0) disp.testPattern();
-    else {
-      g_testUntil = 0;
-      disp.orientation(hw.rotate, hw.mirror, hw.reverse);   // probeweise Ausrichtung zuruecknehmen
-      disp.clear();
+  // Zeichnen nur, wenn sich das Bild aendern kann: naechster Lauftext-/Blinkschritt (frameIn) oder
+  // spaetestens nach FRAME_MAX_MS. Vorher wurde bei jedem Durchlauf (alle ~2 ms) alles neu gezeichnet.
+  static uint32_t nextFrame = 0;
+  if ((int32_t)(now - nextFrame) >= 0 || g_testUntil) {
+    g_frameNext = now + FRAME_MAX_MS;
+    if (verbund.role == ROLE_SLAVE) slaveUpdate(now);
+    else app.update();
+    if (g_testUntil) {                     // Testbild aus der Web-UI (Einstellungen -> Hardware)
+      if ((int32_t)(g_testUntil - now) > 0) disp.testPattern();
+      else {
+        g_testUntil = 0;
+        disp.orientation(hw.rotate, hw.mirror, hw.reverse);   // probeweise Ausrichtung zuruecknehmen
+        disp.clear();
+      }
     }
+    nextFrame = g_frameNext;
+    frames++;
   }
   lap(LOAD_DRAW);
   disp.show();

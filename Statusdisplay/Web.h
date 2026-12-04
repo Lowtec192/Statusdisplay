@@ -41,6 +41,7 @@ extern float g_loopLoad;
 enum { LOAD_WEB, LOAD_NET, LOAD_LINK, LOAD_SENSOR, LOAD_DRAW, LOAD_SHOW, LOAD_OTHER, LOAD_PARTS };
 extern float g_loadPart[LOAD_PARTS];
 extern float g_loopMaxMs;          // laengster Durchlauf im letzten Messfenster
+extern float g_fps;                // gezeichnete Bilder je Sekunde
 extern uint32_t g_testUntil;        // Testbild bis (millis), 0 = aus
 
 class Display;

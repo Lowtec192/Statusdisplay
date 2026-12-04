@@ -49,6 +49,7 @@ void App::drawOverview(Display& d, int page, uint32_t pageT0, uint32_t now) {
   int n = list.size();
   if (!n) return;
   int sw = d.W / n;
+  frameIn(250 - now % 250);                                  // Blinken (Stoerung/Warnung)
   bool blinkFast = (now / 250) % 2;
   bool blinkSlow = (now / 500) % 2;
   for (int i = 0; i < n; i++) {
@@ -162,6 +163,7 @@ void App::drawTick(Zone& z, uint32_t now) {
     return;
   }
   uint32_t steps = el / SCROLL_MS;
+  frameIn(SCROLL_MS - el % SCROLL_MS);                        // naechster Pixelschritt
   uint32_t span = W + t.w;
   if (steps >= span * t.it.rep) {
     endTick(z);
