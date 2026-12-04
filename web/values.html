@@ -7,6 +7,13 @@
 <main>
 <section class="full noslave" id="vFaults"><h2>Störungen<button onclick="vAck()" id="vAckBtn" style="display:none;font-size:12px;padding:4px 10px;text-transform:none;letter-spacing:0">Quittieren</button></h2><div id="faults"></div></section>
 <section id="vSys"><h2>System</h2><div class="kv" id="sys"></div></section>
+<section class="full" id="vHist"><h2>Verlauf<span class="days" id="hRange"><button data-r="2h" class="on" style="width:44px">2 h</button><button data-r="day" style="width:44px">24 h</button></span></h2>
+ <div class="hgrid"><div><div class="hhead"><b>CPU-Last &amp; Temperatur</b><span><i style="background:#4a8fe7"></i>Last %<i style="background:#e5534b"></i>°C</span></div><canvas id="hc1"></canvas></div>
+ <div><div class="hhead"><b>WLAN &amp; Speicher</b><span><i style="background:#57ab5a"></i>Signal dBm<i style="background:#ff9a3c"></i>Heap frei kB</span></div><canvas id="hc2"></canvas></div></div>
+ <p class="muted" id="hNote" style="margin:6px 0 0;font-size:12px"></p>
+<style>.hgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}@media(max-width:760px){.hgrid{grid-template-columns:minmax(0,1fr)}}
+.hhead{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:4px}.hhead span{color:var(--dim);font-size:12px;display:flex;align-items:center;gap:5px}
+.hhead i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-left:8px}#vHist canvas{width:100%;height:190px;display:block}</style></section>
 <section id="vEnv"><h2>Rack-Sensoren<a href="/settings#secEnv" style="color:var(--dim);font-size:12px;text-transform:none;letter-spacing:0">einrichten</a></h2>
  <div class="kv" id="envLocal"></div>
  <div class="tw"><table id="envList" style="margin-top:10px"></table></div></section>
@@ -139,6 +146,47 @@ async function vFaults(){if(document.hidden)return;let j;try{j=await (await fetc
   (j.pending?'':'<p class="muted" style="margin:6px 0 0">quittiert – der Beeper ist still, bis eine neue Störung kommt.</p>')
   :'<span style="color:var(--ok)">✓ keine Störungen</span>'}
 async function vAck(){await fetch('/api/beep',{method:'POST',headers:{'Content-Type':'application/json'},body:'{"ack":true}'});vFaults()}
+// ---- Verlauf: zwei Liniendiagramme (Canvas, ohne Bibliothek)
+let HR='2h',HD=null,hHover=[null,null];
+function hTimes(d){const n=d.load.length,end=(d.now?d.now*1000:Date.now())-d.age_s*1000;return d.load.map((_,i)=>end-(n-1-i)*d.step*1000)}
+function chart(cv,d,series,idx){
+ const dpr=devicePixelRatio||1,W=cv.clientWidth,H=cv.clientHeight;cv.width=W*dpr;cv.height=H*dpr;
+ const g=cv.getContext('2d');g.setTransform(dpr,0,0,dpr,0,0);g.clearRect(0,0,W,H);
+ const cs=getComputedStyle(document.body),dim=cs.getPropertyValue('--dim')||'#888',line=cs.getPropertyValue('--line')||'#333';
+ const L=40,R=series.some(s=>s.ax==='r')?44:10,T=8,B=22,pw=W-L-R,ph=H-T-B,n=d.load.length;
+ g.font='11px system-ui,sans-serif';g.fillStyle=dim;g.strokeStyle=line;g.lineWidth=1;
+ const axes={};for(const s of series){const a=axes[s.ax]||(axes[s.ax]={lo:s.lo,hi:s.hi});
+  if(s.auto){const v=d[s.k].filter(x=>x!=null);if(v.length){a.lo=Math.min(a.lo,Math.floor(Math.min(...v)/s.auto)*s.auto);a.hi=Math.max(a.hi,Math.ceil(Math.max(...v)/s.auto)*s.auto)}}}
+ for(const k in axes)if(axes[k].hi<=axes[k].lo)axes[k].hi=axes[k].lo+1;
+ const y=(v,a)=>T+ph-(v-a.lo)/(a.hi-a.lo)*ph,x=i=>L+(n<2?pw:i/(n-1)*pw);
+ for(let k=0;k<=4;k++){const yy=T+ph*k/4;g.beginPath();g.moveTo(L,yy+.5);g.lineTo(L+pw,yy+.5);g.stroke();
+  const al=axes.l;if(al){g.textAlign='right';g.fillText(Math.round(al.hi-(al.hi-al.lo)*k/4),L-6,yy+4)}
+  const ar=axes.r;if(ar){g.textAlign='left';g.fillText(Math.round(ar.hi-(ar.hi-ar.lo)*k/4),L+pw+6,yy+4)}}
+ const tm=hTimes(d);
+ if(n>1){const span=tm[n-1]-tm[0],stepH=HR==='day'?3:span>5400e3?0.5:0.25,st=stepH*3600e3;
+  g.textAlign='center';g.setLineDash([3,4]);
+  for(let t=Math.ceil(tm[0]/st)*st;t<=tm[n-1];t+=st){const xx=L+(t-tm[0])/span*pw;g.beginPath();g.moveTo(xx+.5,T);g.lineTo(xx+.5,T+ph);g.stroke();
+   const dt=new Date(t);g.fillText(String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0'),xx,H-6)}
+  g.setLineDash([])}
+ for(const s of series){const a=axes[s.ax],v=d[s.k];g.strokeStyle=s.c;g.lineWidth=1.6;g.beginPath();let on=false,first=-1,last=-1;
+  for(let i=0;i<n;i++){if(v[i]==null){on=false;continue}const px=x(i),py=y(v[i],a);if(!on){g.moveTo(px,py);on=true}else g.lineTo(px,py);if(first<0)first=i;last=i}
+  g.stroke();
+  if(s.fill&&first>=0){g.globalAlpha=.13;g.fillStyle=s.c;g.beginPath();g.moveTo(x(first),T+ph);for(let i=first;i<=last;i++)if(v[i]!=null)g.lineTo(x(i),y(v[i],a));g.lineTo(x(last),T+ph);g.closePath();g.fill();g.globalAlpha=1}}
+ if(!n){g.fillStyle=dim;g.textAlign='center';g.fillText('noch keine Daten – der erste Punkt kommt nach einer Minute',L+pw/2,T+ph/2)}
+ const hi=hHover[idx];if(hi!=null&&n){const i=Math.max(0,Math.min(n-1,Math.round((hi-L)/pw*(n-1))));const px=x(i);
+  g.strokeStyle=dim;g.beginPath();g.moveTo(px+.5,T);g.lineTo(px+.5,T+ph);g.stroke();
+  const dt=new Date(tm[i]),lab=[String(dt.getHours()).padStart(2,'0')+':'+String(dt.getMinutes()).padStart(2,'0')].concat(series.map(s=>d[s.k][i]==null?'':`${s.n} ${d[s.k][i]}${s.u}`)).filter(Boolean);
+  g.font='12px system-ui,sans-serif';const tw=Math.max(...lab.map(t=>g.measureText(t).width))+14,bx=px+tw+12>L+pw?px-tw-8:px+8;
+  g.fillStyle=cs.getPropertyValue('--card')||'#222';g.strokeStyle=line;g.fillRect(bx,T+4,tw,lab.length*16+8);g.strokeRect(bx+.5,T+4.5,tw,lab.length*16+8);
+  g.textAlign='left';lab.forEach((t,k)=>{g.fillStyle=k?series[k-1].c:cs.getPropertyValue('--txt');g.fillText(t,bx+7,T+20+k*16)})}}
+const HS1=[{k:'load',n:'Last',u:' %',c:'#4a8fe7',ax:'l',lo:0,hi:100,fill:1},{k:'temp',n:'Temp.',u:' °C',c:'#e5534b',ax:'l',lo:0,hi:100,fill:1}],
+      HS2=[{k:'rssi',n:'Signal',u:' dBm',c:'#57ab5a',ax:'l',lo:-90,hi:-30,auto:10,fill:1},{k:'heap',n:'Heap',u:' kB',c:'#ff9a3c',ax:'r',lo:0,hi:40,auto:40}];
+function hDraw(){if(!HD)return;chart($('hc1'),HD,HS1,0);chart($('hc2'),HD,HS2,1)}
+async function hLoad(){if(document.hidden&&HD)return;try{HD=await (await fetch('/api/history?range='+HR)).json()}catch(e){return}
+ $('hNote').textContent=(HD.load.length?`${HD.load.length} Punkte zu je ${HD.step/60} min`:'')+' · nur im Speicher, beginnt nach einem Neustart von vorn'+(HD.now?'':' · Uhr noch nicht gestellt, Zeiten vom Browser');hDraw()}
+document.querySelectorAll('#hRange button').forEach(b=>b.onclick=()=>{HR=b.dataset.r;document.querySelectorAll('#hRange button').forEach(c=>c.classList.toggle('on',c===b));hLoad()});
+['hc1','hc2'].forEach((id,k)=>{const c=$(id);c.addEventListener('mousemove',e=>{hHover[k]=e.offsetX;hDraw()});c.addEventListener('mouseleave',()=>{hHover[k]=null;hDraw()})});
+addEventListener('resize',hDraw);hLoad();setInterval(hLoad,30000);
 vFaults();setInterval(vFaults,3000);
 role();refreshInfo();setInterval(refreshInfo,2000);envLoad();setInterval(envLoad,5000);loadSens();setInterval(loadSens,10000);loadOsm();setInterval(loadOsm,10000);loadInbox();setInterval(loadInbox,5000);
 </script>

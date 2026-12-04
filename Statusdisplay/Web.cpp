@@ -15,6 +15,7 @@
 #include "Beeper.h"
 #include "OpenSenseMap.h"
 #include "OnlineUpdate.h"
+#include "History.h"
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
 #include <Preferences.h>
@@ -515,6 +516,15 @@ void WebUi::startServer() {
     String err = osm.configure(doc.as<JsonVariantConst>());
     reply(!err.length(), err);
   });
+  // Verlauf fuer die Diagramme: ?range=day (24 h, 5 min) oder sonst 2 h zu je 1 min
+  server.on("/api/history", HTTP_GET, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    hist.json(doc.to<JsonObject>(), server.arg("range") == "day", millis());
+    String s;
+    serializeJson(doc, s);
+    server.send(200, "application/json", s);
+  });
   // Online-Update von den GitHub-Releases
   server.on("/api/online", HTTP_GET, [this]() {
     if (!auth()) return;
@@ -933,6 +943,7 @@ void WebUi::handleApiIndex() {
     {"POST|GET /api/svc/<key>", "Wert setzen: Body 42 / ok / {\"v\":42,\"s\":\"warn\",\"t\":\"21°\"} oder ?v=&s=&t="},
     {"POST /api/airrohr", "Messwerte vom Feinstaubsensor (Sensor.Community, 'An eigene API senden')"},
     {"GET /api/sensor", "zuletzt empfangene Sensorwerte"},
+    {"GET /api/history", "Verlauf CPU-Last, Temperatur, WLAN, Speicher: ?range=day (24 h) sonst 2 h"},
     {"GET|POST /api/online", "Online-Update von GitHub: {\"action\":\"check\"} | {\"action\":\"install\",\"version\":\"3.23\"} | {\"daily\":true}"},
     {"GET|POST /api/osm", "openSenseMap: {\"enabled\":true,\"box\":\"<ID oder Link>\",\"interval\":5,\"max_age\":60} | {\"action\":\"refresh\"}"},
     {"GET /api/inbox", "zuletzt per MQTT/REST empfangene svc-Werte (auch ohne Dienst); POST leert die Liste"},

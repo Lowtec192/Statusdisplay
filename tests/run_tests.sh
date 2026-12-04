@@ -9,7 +9,7 @@ mkdir -p libs logs
 [ -d libs/pubsubclient ] || git -c advice.detachedHead=false clone -q --depth 1 --branch v2.8 https://github.com/knolleary/pubsubclient.git libs/pubsubclient
 ALL="test_asan:build_asan test3:build3 test4:build4 test5:build5 test6:build6 test8:build8 test9:build9 test10:build10
      test11:build11 test12:build12 test14:build14 test15:build15 test16:build16 test17:build17 test18:build18
-     test19:build19 test20:build20 test21:build21 test22:build22 test23:build23 test24:build24 test25:build25 test26:build26"
+     test19:build19 test20:build20 test21:build21 test22:build22 test23:build23 test24:build24 test25:build25 test26:build26 test27:build27"
 fail=0
 for e in $ALL; do
   t=${e%%:*}; b=${e##*:}

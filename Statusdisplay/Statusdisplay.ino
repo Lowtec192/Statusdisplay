@@ -29,6 +29,7 @@
 #include "Beeper.h"
 #include "OpenSenseMap.h"
 #include "OnlineUpdate.h"
+#include "History.h"
 #include <Preferences.h>
 #if WDT_SEC
 #include <esp_task_wdt.h>
@@ -259,6 +260,7 @@ void loop() {
   verbund.loop(now);
   lap(LOAD_LINK);
   env.loop(now);
+  hist.loop(now);                        // Verlauf fuer die Diagramme (Werte -> Verlauf)
   lap(LOAD_SENSOR);
   beeper.loop(now);
   if (verbund.role != ROLE_SLAVE) alerts.loop(now);

@@ -468,6 +468,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `Sensor.h/.cpp` | BME280/BMP280/BME680/BME688 (eigener Treiber), Rack-Werte, Geruchsalarm |
 | `Beeper.h/.cpp` | passiver Summer: Tonfolgen, Störungen sammeln, Wiederholen, Quittieren |
 | `Rss.h/.cpp` | mehrere RSS/Atom-Feeds, Abruf im Hintergrund-Task |
+| `History.h/.cpp` | Verlauf CPU-Last, Temperatur, WLAN-Signal, freier Speicher (2 h je Minute, 24 h je 5 min, nur RAM) für Werte → Verlauf |
 | `OnlineUpdate.h/.cpp` | Online-Update aus den GitHub-Releases (prüfen, laden, SHA-256), auch für Slaves mit anderem Chip |
 | `GithubCerts.h` | Root-Zertifikate für github.com / release-assets.githubusercontent.com |
 | `OpenSenseMap.h/.cpp` | Messwerte einer senseBox von openSenseMap.org, Abruf im Hintergrund-Task |
@@ -478,7 +479,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 ## Für Entwickler: Host-Tests
 
 Der Ordner `tests/` baut die Firmware für den PC (g++ mit AddressSanitizer/UndefinedBehaviorSanitizer) gegen
-Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 23 Testreihen laufen – vom RSS-Parser bis zum
+Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 24 Testreihen laufen – vom RSS-Parser bis zum
 kompletten Verbund aus Master und zwei Slaves. Voraussetzung: Linux oder WSL mit g++, git und `timeout`.
 
 ```
