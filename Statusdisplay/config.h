@@ -58,7 +58,7 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 // Zugang vergessen: BOOT-Taste am XIAO im Betrieb 5 s gedrueckt halten -> Login wieder wie oben.
 // (Nicht beim Einschalten druecken, dann startet der Bootloader.)  -1 = aus
 #define PIN_BOOT   BOARD_BOOT
-#define FW_VERSION "3.24"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
+#define FW_VERSION "3.25"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
 
 // Online-Update: GitHub-Repo mit den Releases (release.json + .bin je Board). "" = Online-Update aus.
 #define FW_REPO "Lowtec192/Statusdisplay"

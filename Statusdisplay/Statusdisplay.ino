@@ -191,15 +191,28 @@ void setup() {
 #endif
 }
 
-// CPU-Last der Hauptschleife: Arbeitszeit / Gesamtzeit, gemittelt ueber 2 s
-static uint32_t busyUs = 0, winStartUs = 0;
+// CPU-Last der Hauptschleife: Arbeitszeit / Gesamtzeit, gemittelt ueber 2 s, dazu die Anteile der
+// einzelnen Teile (LOAD_*) und der laengste Durchlauf. Gemessen wird Wandzeit: unterbricht der
+// WLAN-Stack die Schleife, zaehlt das beim gerade laufenden Teil mit.
+static uint32_t busyUs = 0, winStartUs = 0, partUs[LOAD_PARTS], lapUs = 0, maxUs = 0;
+static inline void lap(int part) {
+  uint32_t t = micros();
+  partUs[part] += t - lapUs;
+  lapUs = t;
+}
 static void loadMeasure(uint32_t workStartUs) {
   uint32_t t = micros();
+  partUs[LOAD_OTHER] += t - lapUs;
   busyUs += t - workStartUs;
+  if (t - workStartUs > maxUs) maxUs = t - workStartUs;
   if (winStartUs == 0) winStartUs = t;
   if (t - winStartUs >= 2000000UL) {
-    g_loopLoad = busyUs * 100.0f / (t - winStartUs);
+    float win = t - winStartUs;
+    g_loopLoad = busyUs * 100.0f / win;
+    for (int i = 0; i < LOAD_PARTS; i++) { g_loadPart[i] = partUs[i] * 100.0f / win; partUs[i] = 0; }
+    g_loopMaxMs = maxUs / 1000.0f;
     busyUs = 0;
+    maxUs = 0;
     winStartUs = t;
   }
 }
@@ -221,7 +234,9 @@ void loop() {
   static uint32_t tNet = 0;
   uint32_t workStart = micros();
   uint32_t now = millis();
+  lapUs = workStart;
   web.loop();
+  lap(LOAD_WEB);
   if (web.updating()) {                  // Update laeuft: Anzeige gehoert dem Fortschrittsbalken
 #if WDT_SEC
     esp_task_wdt_reset();
@@ -239,9 +254,12 @@ void loop() {
     if (verbund.role != ROLE_SLAVE)
       osm.loop(!rss.fetching() && !fwOnline.fetching());
     fwOnline.loop(now, !rss.fetching() && !osm.fetching());    // neue Firmware auf GitHub?
+    lap(LOAD_NET);
   }
   verbund.loop(now);
+  lap(LOAD_LINK);
   env.loop(now);
+  lap(LOAD_SENSOR);
   beeper.loop(now);
   if (verbund.role != ROLE_SLAVE) alerts.loop(now);
 #if PIN_BOOT >= 0
@@ -280,8 +298,10 @@ void loop() {
     String v = fwOnline.takeRequest();                    // Web-UI/REST: Online-Update dieses Geraets
     if (v.length()) fwOnline.install(disp, v);
   }
+  lap(LOAD_OTHER);
   if (verbund.role == ROLE_SLAVE) slaveUpdate(now);
   else app.update();
+  lap(LOAD_DRAW);
   if (g_testUntil) {                     // Testbild aus der Web-UI (Einstellungen -> Hardware)
     if ((int32_t)(g_testUntil - now) > 0) disp.testPattern();
     else {
@@ -290,7 +310,9 @@ void loop() {
       disp.clear();
     }
   }
+  lap(LOAD_DRAW);
   disp.show();
+  lap(LOAD_SHOW);
 #if WDT_SEC
   esp_task_wdt_reset();
 #endif

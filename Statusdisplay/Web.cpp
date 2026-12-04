@@ -33,6 +33,9 @@
 
 static WebServer server(80);
 float g_loopLoad = 0;
+float g_loadPart[LOAD_PARTS] = {0};
+float g_loopMaxMs = 0;
+static const char* LOAD_NAMES[LOAD_PARTS] = {"web", "net", "link", "sensor", "draw", "show", "other"};
 uint32_t g_testUntil = 0;
 static bool bodyJson(WebServer& srv, JsonDocument& doc);
 static String bodyRaw(WebServer& srv);
@@ -1157,6 +1160,10 @@ void WebUi::handleSettingsGet() {
   float t = temperatureRead();                   // Chiptemperatur in °C (NaN, wenn der Sensor nicht will)
   if (t == t) i["temp"] = t;                     // t == t ist nur bei NaN falsch
   i["load"] = g_loopLoad;
+  JsonObject lp = i["load_parts"].to<JsonObject>();
+  for (int k = 0; k < LOAD_PARTS; k++) lp[LOAD_NAMES[k]] = roundf(g_loadPart[k] * 10) / 10;
+  i["load_max_ms"] = roundf(g_loopMaxMs * 10) / 10;
+  i["chip"] = mcuName(BOARD_MCU);
   i["cpu_mhz"] = getCpuFrequencyMhz();
   String s;
   serializeJson(doc, s);

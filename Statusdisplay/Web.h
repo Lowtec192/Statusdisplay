@@ -37,6 +37,10 @@
 
 // Anteil der Zeit, in der loop() arbeitet (0..100 %), gemessen im Sketch, Mittel ueber 2 s
 extern float g_loopLoad;
+// Anteile an der Last der Hauptschleife (in %), Reihenfolge wie LOAD_NAMES in Web.cpp
+enum { LOAD_WEB, LOAD_NET, LOAD_LINK, LOAD_SENSOR, LOAD_DRAW, LOAD_SHOW, LOAD_OTHER, LOAD_PARTS };
+extern float g_loadPart[LOAD_PARTS];
+extern float g_loopMaxMs;          // laengster Durchlauf im letzten Messfenster
 extern uint32_t g_testUntil;        // Testbild bis (millis), 0 = aus
 
 class Display;
