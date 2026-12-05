@@ -11,6 +11,7 @@ std::string WiFiClient::inbox, WiFiClient::outbox, WiFiClient::lastHost;
 bool WiFiClient::up = true;
 std::map<std::string, FakeResp> g_http;
 std::map<std::string, std::string> g_httpHdr;
+std::map<std::string, int> g_httpGets;
 std::map<std::string, std::string> g_nvs;
 #include "esp_now.h"
 std::vector<AirPkt> g_air;

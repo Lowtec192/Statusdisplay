@@ -245,8 +245,15 @@ void Klipper::loop(uint32_t now, bool allowStart) {
   }
 }
 
+// Achtung: vTaskDelete(nullptr) kehrt nicht zurueck, lokale Objekte wuerden nie abgebaut (Speicherleck je Abruf).
+// Deshalb steckt die Arbeit in taskRun(): beim Ruecksprung sind alle Strings/Clients freigegeben.
 void Klipper::taskFn(void* arg) {
-  Klipper* self = (Klipper*)arg;
+  ((Klipper*)arg)->taskRun();
+  vTaskDelete(nullptr);
+}
+
+void Klipper::taskRun() {
+  Klipper* self = this;
   String body, err;
   int code = 0;
   WiFiClient c;
@@ -287,7 +294,6 @@ void Klipper::taskFn(void* arg) {
   self->resCode = code;
   self->ready = true;
   if (self->mutex) xSemaphoreGive((SemaphoreHandle_t)self->mutex);
-  vTaskDelete(nullptr);
 }
 
 // Messwerte fuer die Dienste

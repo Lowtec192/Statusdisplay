@@ -184,8 +184,15 @@ void FwOnline::start() {
   }
 }
 
+// Achtung: vTaskDelete(nullptr) kehrt nicht zurueck, lokale Objekte wuerden nie abgebaut (Speicherleck je Abruf).
+// Deshalb steckt die Arbeit in taskRun(): beim Ruecksprung sind alle Strings/Clients freigegeben.
 void FwOnline::taskFn(void* arg) {
-  FwOnline* self = (FwOnline*)arg;
+  ((FwOnline*)arg)->taskRun();
+  vTaskDelete(nullptr);
+}
+
+void FwOnline::taskRun() {
+  FwOnline* self = this;
   String body, err;
   int code = githubGet(urlLatest(), body, JSON_MAX);
   if (code == 404) err = "noch kein Release auf GitHub";
@@ -195,7 +202,6 @@ void FwOnline::taskFn(void* arg) {
   self->resErr = err;
   self->ready = true;
   self->unlock();
-  vTaskDelete(nullptr);
 }
 
 void FwOnline::stateJson(JsonObject o, uint32_t now) {

@@ -26,6 +26,13 @@ static int steps(int ms) {
   }
   return n;
 }
+// lange Wartezeiten: MQTT-Attrappe beantwortet Pings, sonst haengt PubSubClient (millis steht in connect())
+static void runLong(int ms) {
+  for (int t = 0; t < ms; t += 50) {
+    if (WiFiClient::inbox.empty()) WiFiClient::inbox = std::string("\xD0\x00", 2);
+    loop(); delay(50);
+  }
+}
 static bool ok(const std::string& r) { return r.find("\"ok\":true") != std::string::npos; }
 static std::string moon(const char* state, float prog, float dur, const char* file = "benchy.gcode") {
   char b[700];
@@ -150,6 +157,25 @@ int main() {
         klip.printers[0].key == "geheim", "\"********\" laesst den API-Key unveraendert");
   CHECK(g_nvs["klip/cfg"].find("geheim") != std::string::npos, "Drucker im Flash");
 
+  // ---------------------------------------------------------------- RSS nur, wenn ein Display leuchtet
+  g_http["http://feed.test/r"] = {200, "", "<rss><channel><item><title>Eins</title></item><item><title>Zwei</title></item></channel></rss>"};
+  req("/api/rss", HTTP_POST, R"({"feeds":[{"name":"T","url":"http://feed.test/r","enabled":true}],"interval":1,"enabled":true})");
+  req("/api/cmd", HTTP_POST, R"({"clear":true})");   // kein Lauftext mehr, der den Abruf aufschiebt
+  runLong(5000);
+  int g0 = g_httpGets["http://feed.test/r"];
+  req("/api/cmd", HTTP_POST, R"({"mode":"off"})");
+  runLong(150000);
+  int g1 = g_httpGets["http://feed.test/r"];
+  req("/api/cmd", HTTP_POST, R"({"mode":"auto"})");
+  runLong(5000);
+  int g2 = g_httpGets["http://feed.test/r"];
+  std::cout << "RSS-Abrufe: an " << g0 << ", nach 2,5 min aus " << g1 << ", wieder an " << g2 << "\n";
+  CHECK(g0 >= 1 && g1 == g0, "Display aus: keine RSS-Abrufe (Intervall 1 min, 2,5 min gewartet)");
+  CHECK(g2 > g1, "Display wieder an: Schlagzeilen werden gleich geholt");
+  req("/api/cmd", HTTP_POST, R"({"mode":"off"})");
+  req("/api/rss_refresh", HTTP_POST, "");
+  runLong(1000);
+  CHECK(g_httpGets["http://feed.test/r"] > g2, "\"jetzt abrufen\" geht auch bei dunklem Display");
   std::cout << (fails ? "FEHLER " : "ALLES OK ") << fails << "\n";
   return fails ? 1 : 0;
 }

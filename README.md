@@ -85,7 +85,7 @@ Oben rechts wechseln drei Symbole zwischen den Seiten: **Anzeige** (Bildschirm),
   nicht gezeigt, normale Texte warten. Er übersteht einen Neustart und läuft auch bei „Text aus“.
 - Dienste mit aktuellem Wert, Zustand und Alter, **im Bearbeiten-Modus anlegen, löschen, sortieren**
   (Name, Icon mit Vorschau, Typ, min/max, Timeout). Gespeichert wird im Flash.
-- RSS-Feeds (bis zu 6) anlegen, sortieren, einzeln an/aus, sofort neu laden, Schlagzeilen je Feed ansehen
+- RSS-Feeds (bis zu 6) anlegen, sortieren, einzeln an/aus, sofort neu laden, Schlagzeilen je Feed ansehen (abgerufen wird nur, solange ein Display im Verbund leuchtet; „sofort neu laden“ geht immer)
 - im Verbund: Szenen-Tabelle
 
 **Werte** (nur anschauen): Systeminfo, die sich alle 2 s aktualisiert (CPU-Temperatur, Last der Hauptschleife, freier
@@ -207,7 +207,7 @@ Die **Live-Vorschau** zeigt beim Master alle Displays untereinander wie im Rack 
 
 ### Firmware an die Slaves übertragen
 
-**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.27). Dazu
+**Versionen:** Jede ausgelieferte Firmware bekommt eine eigene Nummer (`FW_VERSION` in `config.h`, aktuell 3.28). Dazu
 kommt automatisch eine **Build-Kennung** (8 Hex-Zeichen aus der SHA-256 der Firmware, steht unter Werte → System). Damit
 erkennt der Master auch einen Slave als veraltet, der dieselbe Nummer, aber einen anderen Stand hat, z. B. wenn du selbst
 etwas änderst und neu kompilierst, ohne die Nummer zu erhöhen.

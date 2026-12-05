@@ -75,6 +75,7 @@ private:
   void unlock();
   void start();
   static void taskFn(void* arg);
+  void taskRun();                // die eigentliche Arbeit (siehe .cpp)
 };
 
 extern FwOnline fwOnline;

@@ -68,6 +68,7 @@ private:
   void save();
   void apply(KlipperPrinter& p, uint32_t now);
   static void taskFn(void* arg);
+  void taskRun();                // die eigentliche Arbeit (siehe .cpp)
 };
 
 extern Klipper klip;

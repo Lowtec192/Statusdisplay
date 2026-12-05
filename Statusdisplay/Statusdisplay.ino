@@ -270,7 +270,9 @@ void loop() {
     net.loop();
     // HTTPS-Abrufe nie gleichzeitig: TLS braucht viel Speicher
     if (verbund.role != ROLE_SLAVE)
-      rss.loop(!app.tickerRunning() && !fwOnline.fetching()); // neuer Abruf nur, wenn gerade kein Text laeuft
+      // nur wenn gerade kein Text laeuft und ein Display leuchtet (aus: niemand liest die Schlagzeilen);
+      // "jetzt abrufen" und der erste Abruf nach dem Start gehen immer
+      rss.loop(!app.tickerRunning() && !fwOnline.fetching() && (app.anyLit() || rss.refreshPending()));
     if (verbund.role != ROLE_SLAVE)
       osm.loop(!rss.fetching() && !fwOnline.fetching());
     fwOnline.loop(now, !rss.fetching() && !osm.fetching());    // neue Firmware auf GitHub?

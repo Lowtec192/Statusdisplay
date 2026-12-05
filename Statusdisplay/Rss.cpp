@@ -316,8 +316,15 @@ static std::vector<String> fetchTitles(String url, int maxItems, String& err) {
   return titles;
 }
 
+// Achtung: vTaskDelete(nullptr) kehrt nicht zurueck, lokale Objekte wuerden nie abgebaut (Speicherleck je Abruf).
+// Deshalb steckt die Arbeit in taskRun(): beim Ruecksprung sind alle Strings/Clients freigegeben.
 void Rss::taskFn(void* arg) {
-  Rss* self = (Rss*)arg;
+  ((Rss*)arg)->taskRun();
+  vTaskDelete(nullptr);
+}
+
+void Rss::taskRun() {
+  Rss* self = this;
   std::vector<std::vector<String>> items(self->taskFeeds.size());
   std::vector<String> errs(self->taskFeeds.size());
   for (size_t i = 0; i < self->taskFeeds.size(); i++) {      // nacheinander, Fehler betreffen nur ihren Feed
@@ -329,7 +336,6 @@ void Rss::taskFn(void* arg) {
   self->resErr = errs;
   self->resultReady = true;
   self->unlock();
-  vTaskDelete(nullptr);
 }
 
 // ===================================================== Parser

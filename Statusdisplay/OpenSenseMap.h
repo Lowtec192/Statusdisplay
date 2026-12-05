@@ -70,6 +70,7 @@ private:
   void startFetch();
   void apply(const String& body, const String& err);
   static void taskFn(void* arg);
+  void taskRun();                // die eigentliche Arbeit (siehe .cpp)
   void lock();
   void unlock();
 };

@@ -136,6 +136,8 @@ public:
   String setScenes(const String& json, bool persist = true);   // Fehlertext, leer = ok
   void scenesJson(JsonObject o);
   int zoneCount() const { return zones.size(); }
+  // leuchtet irgendein Display (Master oder Slave)? Sonst braucht z. B. niemand neue Schlagzeilen
+  bool anyLit() const { for (size_t i = 0; i < zones.size(); i++) if (zoneOn(i)) return true; return false; }
   bool zoneLit(int i) const { return i >= 0 && i < (int)zones.size() && zoneOn(i); }
   Display* zoneDisplay(int i) { return i >= 0 && i < (int)zones.size() ? zones[i].d : nullptr; }
   String zoneName(int i) const;

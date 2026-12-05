@@ -37,6 +37,7 @@ public:
   void loop(bool allowStart);        // aus loop(): startet Abruf, meldet Ergebnis
   String configure(const String& json);   // Fehlertext, leer = ok
   void refresh() { neverFetched = true; }
+  bool refreshPending() const { return neverFetched; }   // "jetzt abrufen" oder noch nie geladen
   bool active() const;
   bool fetching() const { return busy; }   // Abruf laeuft (TLS belegt viel Speicher)
   bool hasItems();
@@ -75,6 +76,7 @@ private:
   bool due() const;
   void startFetch();
   static void taskFn(void* arg);
+  void taskRun();                // die eigentliche Arbeit (siehe .cpp)
   void lock();
   void unlock();
 };

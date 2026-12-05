@@ -292,8 +292,15 @@ void Osm::startFetch() {
   }
 }
 
+// Achtung: vTaskDelete(nullptr) kehrt nicht zurueck, lokale Objekte wuerden nie abgebaut (Speicherleck je Abruf).
+// Deshalb steckt die Arbeit in taskRun(): beim Ruecksprung sind alle Strings/Clients freigegeben.
 void Osm::taskFn(void* arg) {
-  Osm* self = (Osm*)arg;
+  ((Osm*)arg)->taskRun();
+  vTaskDelete(nullptr);
+}
+
+void Osm::taskRun() {
+  Osm* self = this;
   String body, err;
   {
     WiFiClientSecure client;
@@ -338,5 +345,4 @@ void Osm::taskFn(void* arg) {
   self->resErr = err;
   self->resultReady = true;
   self->unlock();
-  vTaskDelete(nullptr);
 }
