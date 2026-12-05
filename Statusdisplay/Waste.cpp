@@ -8,7 +8,7 @@
 
 static const int WASTE_DAYS = 60;          // so weit voraus merken
 static const size_t WASTE_MAX = 80;        // Termine
-static const size_t LINE_MAX = 600;        // laengere Zeilen (DESCRIPTION ...) werden abgeschnitten
+static const size_t ICS_LINE_MAX = 600;        // laengere Zeilen (DESCRIPTION ...) werden abgeschnitten
 
 // ------------------------------------------------------------------ Datum
 int32_t IcsReader::dayOf(int y, int m, int d) {    // Howard Hinnant: days_from_civil
@@ -57,12 +57,12 @@ void IcsReader::feed(const char* d, int n) {
     char c = d[i];
     if (c == '\r') continue;
     if (c != '\n') {
-      if (line.length() < LINE_MAX) line += c;
+      if (line.length() < ICS_LINE_MAX) line += c;
       continue;
     }
     // Zeilenende: Fortsetzungszeilen (beginnen mit Leerzeichen/Tab) gehoeren zur vorigen
     if (line.length() && (line[0] == ' ' || line[0] == '\t')) {
-      if (pending.length() < LINE_MAX) pending += line.substring(1);
+      if (pending.length() < ICS_LINE_MAX) pending += line.substring(1);
     } else {
       if (pending.length()) logical(pending);
       pending = line;
