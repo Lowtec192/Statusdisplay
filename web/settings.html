@@ -503,24 +503,26 @@ $('hwMod').oninput=hwPx;
 let BT=null;
 const BTA=[['none','nur melden'],['ack','Quittieren (Störung, Timer, Müll)'],['display','Display an/aus'],['mode','Modus weiter'],['page','nächste Seite'],
  ['bright','Helligkeit weiter'],['timer','Timer starten/stoppen'],['prio_clear','Prio-Text löschen'],['beep','Ton spielen']];
-const BTARG={timer:'Dauer, z. B. 5 oder 4:30',beep:'info / ok / fehler / stoerung / alarm'};
+const BTARG={timer:'Dauer, z. B. 5 oder 4:30',beep:'Ton, z. B. info (ok, fehler, stoerung, alarm)'};
 async function btLoad(){try{BT=await (await fetch('/api/buttons')).json()}catch(e){return}btDraw()}
 function btActSel(i,k){const b=BT.buttons[i],v=b[k],a=b[k+'_arg']||'';
- return `<select id="bt_${k}${i}" onchange="BT.buttons[${i}].${k}=this.value;btDraw()">${BTA.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select>`+
-  (BTARG[v]?`<input type="text" id="bt_${k}a${i}" value="${esc(a)}" placeholder="${BTARG[v]}" title="${BTARG[v]}" style="width:110px" oninput="BT.buttons[${i}].${k}_arg=this.value">`:'')}
+ return `<div class="btf"><select onchange="BT.buttons[${i}].${k}=this.value;btDraw()">${BTA.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select>`+
+  (BTARG[v]?`<input type="text" class="btarg" value="${esc(a)}" placeholder="${BTARG[v].split(',')[0]}" title="${BTARG[v]}" oninput="BT.buttons[${i}].${k}_arg=this.value">`:'')+'</div>'}
 function btDraw(){if(!BT||!HW)return;
  for(let i=0;i<BT.max;i++)HWU['bt_p'+i]='Taster '+(i+1);
  $('btT').innerHTML=BT.buttons.map((b,i)=>
-  `<div class="btr${b.pin<0?' off':''}"><div class="row" style="margin:0;gap:10px"><b style="min-width:66px">Taster ${i+1}</b>
-    <label class="il">Pin <select class="gp" id="bt_p${i}" onchange="BT.buttons[${i}].pin=+this.value;hwMark();this.closest('.btr').classList.toggle('off',+this.value<0)"></select></label>
-    <label class="il">nach <select onchange="BT.buttons[${i}].high=this.value==='1'"><option value="0" ${b.high?'':'selected'}>GND</option><option value="1" ${b.high?'selected':''}>3,3 V</option></select></label>
-    <input type="text" value="${esc(b.name||'')}" maxlength="20" placeholder="Name (optional)" style="width:150px" oninput="BT.buttons[${i}].name=this.value">
-    <span class="muted" id="bt_s${i}" style="margin-left:auto"></span>${b.pin>=0?`<button onclick="btPress(${i})" title="Kurzen Druck auslösen">Test</button>`:''}</div>
-   <div class="row" style="margin:6px 0 0;gap:8px"><span class="bta"><span class="muted">kurz</span>${btActSel(i,'short')}</span>
-    <span class="bta"><span class="muted">lang</span>${btActSel(i,'long')}</span></div></div>`).join('');
+  `<div class="btc${b.pin<0?' off':''}" id="btc${i}">
+   <div class="bth"><b>Taster ${i+1}</b><span class="muted" id="bt_s${i}"></span>${b.pin>=0?`<button class="sm" onclick="btPress(${i})" title="Kurzen Druck auslösen">Test</button>`:''}</div>
+   <div class="btg">
+    <span>Pin</span><div class="btf"><select class="gp" id="bt_p${i}" onchange="BT.buttons[${i}].pin=+this.value;hwMark();$('btc${i}').classList.toggle('off',+this.value<0)"></select>
+     <select class="btn2" title="schaltet nach" onchange="BT.buttons[${i}].high=this.value==='1'"><option value="0" ${b.high?'':'selected'}>nach GND</option><option value="1" ${b.high?'selected':''}>nach 3,3 V</option></select></div>
+    <span class="x">Name</span><input class="x" type="text" value="${esc(b.name||'')}" maxlength="20" placeholder="optional, z. B. Flur" oninput="BT.buttons[${i}].name=this.value">
+    <span class="x">kurz</span><div class="x">${btActSel(i,'short')}</div>
+    <span class="x">lang</span><div class="x">${btActSel(i,'long')}</div>
+   </div></div>`).join('');
  BT.buttons.forEach((b,i)=>hwPinSel($('bt_p'+i),b.pin,true));hwMark();btStat()}
 function btStat(){if(!BT)return;BT.buttons.forEach((b,i)=>{const e=$('bt_s'+i);if(!e)return;
- e.innerHTML=b.pin<0?'':b.pressed?'<b style="color:var(--acc)">gedrückt</b>':b.count?`${b.last==='long'?'lang':'kurz'} vor ${dur(b.ago)} · ${b.count}×`:'–'})}
+ e.innerHTML=b.pin<0?'nicht belegt':b.pressed?'<b style="color:var(--acc)">gedrückt</b>':b.count?`zuletzt ${b.last==='long'?'lang':'kurz'} vor ${dur(b.ago)} · ${b.count}×`:'noch nicht gedrückt'})}
 async function btSave(){const b={buttons:BT.buttons.map(x=>({pin:x.pin,high:!!x.high,name:(x.name||'').trim(),short:x.short,short_arg:(x.short_arg||'').trim(),long:x.long,long_arg:(x.long_arg||'').trim()}))};
  try{const j=await (await fetch('/api/buttons',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
   toast(j.ok?'Taster gespeichert':'Taster: '+j.msg);if(j.ok)btLoad()}catch(e){toast('Fehler: '+e)}}

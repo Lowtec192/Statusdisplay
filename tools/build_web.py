@@ -12,6 +12,7 @@ identische Datei. Andere zlib-Versionen packen evtl. byteweise anders, deshalb
 entpackt --check die Arrays aus WebAssets.h und vergleicht den Inhalt mit web/.
 """
 import gzip
+import hashlib
 import re
 import sys
 from pathlib import Path
@@ -30,6 +31,17 @@ ASSETS = [
 ]
 
 
+def source(fn: str) -> bytes:
+    """Datei aus web/; in den Seiten bekommen app.css/app.js eine Kennung aus ihrem Inhalt (?v=...),
+    damit der Browser nach einem Update nicht 10 min lang die alte Fassung aus dem Cache nimmt."""
+    raw = (WEB / fn).read_bytes()
+    if fn.endswith(".html"):
+        for asset in ("app.css", "app.js"):
+            h = hashlib.sha1((WEB / asset).read_bytes()).hexdigest()[:8]
+            raw = raw.replace(f'"/{asset}"'.encode(), f'"/{asset}?v={h}"'.encode())
+    return raw
+
+
 def render() -> str:
     out = [
         "// WebAssets.h - Bedienoberflaeche, gzip-gepackt.",
@@ -46,7 +58,7 @@ def render() -> str:
     ]
     total_raw = total_gz = 0
     for name, fn, ctype in ASSETS:
-        raw = (WEB / fn).read_bytes()
+        raw = source(fn)
         gz = gzip.compress(raw, compresslevel=9, mtime=0)
         total_raw += len(raw)
         total_gz += len(gz)
@@ -79,7 +91,7 @@ def check() -> list:
         except OSError as e:
             errs.append(f"{name}: kein gueltiges gzip ({e})")
             continue
-        if raw != (WEB / fn).read_bytes():
+        if raw != source(fn):
             errs.append(f"{name} passt nicht zu web/{fn}")
         if f'static const WebAsset {name} = {{{name}_GZ, sizeof({name}_GZ), "{ctype}"}};' not in text:
             errs.append(f"{name}: Eintrag/Content-Type fehlt")

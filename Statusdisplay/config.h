@@ -61,7 +61,7 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 // Speicherwaechter: Neustart, wenn eine Minute lang weniger frei ist bzw. der groesste Block kleiner ist
 #define MEM_GUARD_FREE  (24 * 1024)
 #define MEM_GUARD_BLOCK (10 * 1024)
-#define FW_VERSION "3.31"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
+#define FW_VERSION "3.32"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
 
 // Online-Update: GitHub-Repo mit den Releases (release.json + .bin je Board). "" = Online-Update aus.
 #define FW_REPO "Lowtec192/Statusdisplay"

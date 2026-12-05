@@ -99,5 +99,12 @@ body.hasbg footer.credit{color:#c8ccd4;text-shadow:0 1px 3px #000}.hg{border-top
 .pins{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:6px}.pins>div{display:flex;flex-direction:column;gap:6px}.pins label.il{justify-content:space-between}.pins select{min-width:0;flex:1;max-width:240px}.pins>div>.muted{font-size:12px}
 option.busy{color:#7d828c}
 #wHits button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 10px}#wHits .muted{font-size:11px}
-.btr{border-top:1px solid var(--line);padding:8px 0}.btr.off .row+.row{display:none}.btr.off b{color:var(--dim)}
-.btr select{width:auto;max-width:100%}.bta{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.bta>.muted{min-width:58px}
+#btT{display:flex;flex-direction:column;gap:8px;margin-top:4px}
+.btc{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#0003}
+.btc.off{background:none}.btc.off .x{display:none}.btc.off .bth b{color:var(--dim)}
+.bth{display:flex;align-items:center;gap:10px;min-height:28px}.bth>.muted{flex:1;font-size:13px;text-align:right}
+.btg{display:grid;grid-template-columns:42px minmax(0,1fr);gap:6px 10px;align-items:center;margin-top:6px}
+.btg>span{color:var(--dim);font-size:13px}
+.btg select,.btg input[type=text]{height:36px;padding:0 8px;font-size:14px}
+.btf{display:flex;gap:6px;min-width:0}.btf>select{flex:1;min-width:0;width:auto}.btf>.btn2{flex:0 0 auto}.btf>.btarg{flex:0 0 120px;width:120px}
+button.sm{padding:4px 10px;font-size:13px}

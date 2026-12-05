@@ -247,11 +247,11 @@ void WebUi::startServer() {
   });
   server.on("/favicon.ico", HTTP_GET, []() { server.send(204, "text/plain", ""); });
   server.on("/app.css", HTTP_GET, []() {
-    server.sendHeader("Cache-Control", "max-age=600");
+    server.sendHeader("Cache-Control", "max-age=86400");   // Seiten verlinken mit ?v=<Inhalt>
     sendAsset(APP_CSS);
   });
   server.on("/app.js", HTTP_GET, []() {                // gemeinsames Skript aller Seiten (Hintergrundbild)
-    server.sendHeader("Cache-Control", "max-age=600");
+    server.sendHeader("Cache-Control", "max-age=86400");   // Seiten verlinken mit ?v=<Inhalt>
     sendAsset(APP_JS);
   });
   server.on("/api/ui", HTTP_GET, [this]() {            // Web-Oberflaeche: {"bg":true,"blur":2,"gray":false,"change":60,"trans":30}
