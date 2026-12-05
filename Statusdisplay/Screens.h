@@ -28,6 +28,7 @@ struct ServiceCfg {
   String unit;           // Einheit hinter dem Wert, z.B. "°", "%"
   uint8_t page = 1;      // Uebersichtsseite 1..MAX_PAGES
   String src;            // Quelle: Messwert vom Feinstaubsensor (z.B. "SDS_P2"), leer = MQTT/REST
+  uint16_t span = 60;    // Verlauf: Zeitraum in Minuten (15..1440)
 };
 
 struct PageCfg {
@@ -64,6 +65,12 @@ struct ServiceState {
   bool stale(uint32_t now) const;
   String label() const;
   const String& iconName() const { return icon.length() ? icon : cfg.icon; }
+  // Verlauf (SVC_GRAPH): GRAPH_POINTS Mittelwerte, neuester hinten, NAN = keiner
+  std::vector<float> hist;
+  uint32_t histT = 0;
+  float acc = 0;
+  uint16_t accN = 0;
+  void graphTick(uint32_t now);
 };
 
 struct TextItem {
@@ -172,6 +179,10 @@ public:
   void timerJson(JsonObject o, uint32_t now) const;
   String timerCommand(const String& payload);   // MQTT/REST: "10" (min), "90s", "5m", "1:30", "stop", "ack", JSON
   static int32_t parseDuration(const String& s);   // Sekunden, -1 = unlesbar
+  // Aktionen (Taster): ack, display, mode, page, bright, timer, prio_clear, beep; Fehlertext oder ""
+  String runAction(const String& act, const String& arg);
+  void stepPage();                   // naechste Seite der Uebersicht (Auto-Wechsel: zur Uebersicht)
+  String modeBefore;                 // fuer "Display an/aus"
   std::function<void()> onTimerBeep;
   std::function<void()> onAck;        // "quittieren" (BOOT-Taste, REST, MQTT): auch Timer, Muell-Erinnerung
   const String& prioTextNow() const { return prioText; }  // Ton am Ende (Hauptprogramm: Summer + Slaves)
@@ -278,6 +289,7 @@ private:
   void endTick(Zone& z);
   void drawClock(Display& d);
   void drawOverview(Display& d, int page, uint32_t pageT0, uint32_t now);
+  void drawGraph(Display& d, const ServiceState& s, int x0, int x1);
   void drawConn(Display& d, uint32_t now);
   void updatePower();
 };

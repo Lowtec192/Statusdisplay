@@ -14,9 +14,10 @@
 
 // eigene Namensraeume (nicht: "diag" - Fehlerprotokoll des Geraets selbst)
 static const char* const BACKUP_NS[] = {"net", "api", "auth", "sys", "ui", "hw", "sched", "svc", "app", "scenes",
-                                        "pins", "rss", "icons", "link", "sens", "beep", "osm", "oupd", "klip", "wx", "waste"};
-// Schluessel im Namensraum "hw", die GPIO-Nummern sind (255 = keiner)
-static const char* const BACKUP_HW_PINS[] = {"sck", "mosi", "cs", "sda", "scl", "buz"};
+                                        "pins", "rss", "icons", "link", "sens", "beep", "osm", "oupd", "klip", "wx", "waste", "btn"};
+// Schluessel ("Bereich/Name"), die GPIO-Nummern sind (255 = keiner)
+static const char* const BACKUP_PINS[] = {"hw/sck", "hw/mosi", "hw/cs", "hw/sda", "hw/scl", "hw/buz",
+                                          "btn/p0", "btn/p1", "btn/p2", "btn/p3"};
 
 // Sicherung als JSON (enthaelt Passwoerter: WLAN, MQTT, Web, API-Keys)
 String backupJson();

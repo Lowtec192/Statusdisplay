@@ -178,8 +178,10 @@ String backupRestore(JsonVariantConst d, bool withNet, bool withLink, String& re
       if (t == "u8") {
         int x = v.as<int>();
         bool isPin = false;
-        if (otherBoard && !strcmp(name, "hw"))
-          for (const char* p : BACKUP_HW_PINS) if (!strcmp(p, k)) isPin = true;
+        if (otherBoard) {
+          String nk = String(name) + "/" + k;
+          for (const char* p : BACKUP_PINS) if (nk == p) isPin = true;
+        }
         if (isPin) {
           bool ok;
           int m = mapPin(x, ok);

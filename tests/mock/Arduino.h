@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <cmath>
 #include <string>
+#include <map>
 #include <algorithm>
 #include <functional>
 #include <chrono>
@@ -41,6 +42,7 @@ inline uint32_t millis() { return g_millis; }
 inline void delay(uint32_t ms) { g_millis += ms; }
 inline void yield() {}
 #define INPUT_PULLUP 0x05
+#define INPUT_PULLDOWN 0x09
 void pinMode(uint8_t, uint8_t);
 extern int g_bootPin;
 #include <vector>
@@ -51,7 +53,8 @@ bool ledcAttach(uint8_t pin, uint32_t freq, uint8_t res);
 bool ledcWrite(uint8_t pin, uint32_t duty);
 extern int g_ledcPin; bool ledcDetach(uint8_t pin);
 uint32_t ledcChangeFrequency(uint8_t pin, uint32_t freq, uint8_t res);   // Test: BOOT-Taste
-inline int digitalRead(uint8_t p) { return p == 9 ? g_bootPin : 1; }
+extern std::map<int, int> g_pinIn;   // Eingaenge fuer Tests (Taster); sonst HIGH
+inline int digitalRead(uint8_t p) { if (p == 9) return g_bootPin; auto it = g_pinIn.find(p); return it == g_pinIn.end() ? 1 : it->second; }
 void digitalWrite(uint8_t, uint8_t);
 inline long lroundf_(float f){return lroundf(f);}
 

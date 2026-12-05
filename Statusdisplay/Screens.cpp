@@ -46,6 +46,24 @@ void ServiceState::update(const String& payload) {
   }
   seen = millis();
   everSeen = true;
+  if (hasV && cfg.type == SVC_GRAPH) { acc += v; accN++; }
+}
+
+// Verlauf: alle span/GRAPH_POINTS einen Punkt (Mittel der Werte seitdem, sonst der letzte noch frische Wert)
+void ServiceState::graphTick(uint32_t now) {
+  if (cfg.type != SVC_GRAPH) { if (!hist.empty()) std::vector<float>().swap(hist); return; }
+  uint32_t iv = (uint32_t)cfg.span * 60000UL / GRAPH_POINTS;
+  if (hist.size() != GRAPH_POINTS) { hist.assign(GRAPH_POINTS, NAN); histT = now; }
+  int guard = 0;
+  while (now - histT >= iv && guard++ < GRAPH_POINTS) {
+    histT += iv;
+    float p = accN ? acc / accN : (hasV && !stale(now) ? v : NAN);
+    acc = 0;
+    accN = 0;
+    hist.erase(hist.begin());
+    hist.push_back(p);
+  }
+  if (now - histT >= iv) histT = now;                 // lange nicht gelaufen: neu ansetzen
 }
 
 bool ServiceState::stale(uint32_t now) const {
@@ -290,6 +308,7 @@ void App::update() {
   uint32_t now = millis();
   if (link && link->rev != zonesRev) syncZones();
   timerLoop(now);
+  for (auto& st : svc) st.graphTick(now);    // Verlauf-Dienste sammeln auch bei dunklem Display
   updatePower();
   if (curOn) {                         // aus: Modus "off" oder Zeitplan
     planZones(now);
@@ -388,5 +407,13 @@ void App::stateJson(JsonObject o) {
     s["s"] = svc[i].s;
     s["stale"] = svc[i].stale(now);
     if (svc[i].everSeen) s["age"] = (now - svc[i].seen) / 1000;
+    if (svc[i].cfg.type == SVC_GRAPH && svc[i].hist.size() == GRAPH_POINTS) {   // Verlauf fuer die Web-UI
+      s["span"] = svc[i].cfg.span;
+      JsonArray h = s["hist"].to<JsonArray>();
+      for (float f : svc[i].hist) {
+        if (f == f) h.add(roundf(f * 100) / 100);
+        else h.add(nullptr);
+      }
+    }
   }
 }

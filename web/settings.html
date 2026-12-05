@@ -65,6 +65,13 @@
   <p class="muted" id="hwUart" style="display:none;margin:6px 0 0;color:var(--warn)"><span id="hwUartP">GPIO 16/17</span> sind gerade die serielle Schnittstelle (in der Arduino IDE ist „USB CDC On Boot“ aus) – dort stören die Log-Ausgaben. Werkzeuge → USB CDC On Boot: Enabled und neu flashen.</p></div>
  <div class="fsp"></div><div class="foot"><span class="hint muted">↻ = wirkt nach einem Neustart, alles andere sofort.</span><span class="state"></span><button onclick="hwReset()" data-live>Werkseinstellung</button><button class="p rsbtn" data-what="Hardware" onclick="rebootNow()" style="display:none">Jetzt neu starten</button></div>
 </section>
+<section id="secBtn" class="noslave" data-tab="hardware"><h2>Taster</h2>
+ <p class="muted" style="margin:0 0 6px">Bis zu 4 Taster an freien Pins. Normal schaltet der Taster nach <b>GND</b> (interner Pull-up, keine weiteren Bauteile);
+  „nach 3,3 V“ nutzt den internen Pull-down. <b>Lang</b> = ab 0,7 s gehalten, löst schon beim Halten aus; ohne Lang-Aktion zählt auch ein langer Druck als kurz.
+  Jeder Druck wird außerdem gemeldet: MQTT <code>button/1</code> … = <code>short</code>/<code>long</code> und an ioBroker.</p>
+ <div id="btT"></div>
+ <div class="row" data-live><button class="p" onclick="btSave()">Speichern</button><span class="muted" id="btInfo">Pins in Verwendung sind in der Liste markiert und gesperrt.</span></div>
+</section>
 <section id="secEnv" data-form data-tab="hardware"><h2>Rack-Sensor</h2>
  <div class="kv" id="envLocal"></div>
  <p class="muted" style="margin:8px 0 0">BME280, BMP280, BME680 oder BME688 an SDA/SCL (Pins siehe Hardware), Adresse 0x76 oder 0x77 – wird automatisch erkannt, auch nachträglich angesteckt. Die Messwerte stehen unter <a href="/values" style="color:var(--dim)">Werte</a> und bei den Diensten als Quelle.</p>
@@ -469,18 +476,18 @@ const HWP=['sck','mosi','cs','sda','scl'];let HW=null;
 function hwPinName(g){const p=(HW&&HW.pins||[]).find(x=>x.g==g);return p&&p.l?`${p.l} (GPIO ${g})`:(g<0?'keiner':'GPIO '+g)}
 // Belegung: wer nutzt welchen GPIO gerade (aus dem Formular, also auch ungespeicherte Aenderungen)
 const HWU={hw_sck:'MAX7219 CLK',hw_mosi:'MAX7219 DIN',hw_cs:'MAX7219 CS',hw_sda:'Sensor SDA',hw_scl:'Sensor SCL',hwBuz:'Summer'};
-function hwUsers(){const u={};for(const id in HWU){const v=+$(id).value;if(v>=0)u[v]=id}return u}
+function hwUsers(){const u={};for(const id in HWU){const e=$(id);if(!e)continue;const v=+e.value;if(v>=0)u[v]=id}return u}
 function hwPinSel(sel,cur,none){const ps=(HW&&HW.pins||[]).slice();if(cur>=0&&!ps.some(p=>p.g==cur))ps.push({g:cur,l:''});
  sel.innerHTML=(none?'<option value="-1">keiner</option>':'')+ps.map(p=>`<option value="${p.g}">${hwPinName(p.g)}</option>`).join('');sel.value=cur}
 function hwMark(){if(!HW)return;const u=hwUsers(),ua=HW.uart_pins?HW.uart||[]:[];
- for(const id in HWU){const sel=$(id);for(const o of sel.options){const g=+o.value;if(g<0)continue;
+ for(const id in HWU){const sel=$(id);if(!sel)continue;for(const o of sel.options){const g=+o.value;if(g<0)continue;
   const by=u[g]&&u[g]!==id?HWU[u[g]]:ua.includes(g)?'serielle Schnittstelle':'';
   o.textContent=hwPinName(g)+(by?' · '+by:'');o.disabled=!!by&&g!=sel.value;o.className=by?'busy':''}}}
 document.querySelectorAll('#secHw select.gp').forEach(s=>s.addEventListener('change',hwMark));
 function ii(e){const h=e.closest('.hg').querySelector('.help');h.hidden=!h.hidden}
 async function hwLoad(){try{HW=await (await fetch('/api/hw')).json()}catch(e){return}
  $('hwMod').value=HW.modules;$('hwRot').value=HW.rotate;$('hwLed').value=HW.led||'r';$('hwBuz').value=HW.buzzer;$('hwVol').value=HW.volume;$('hwBuzT').value=HW.buzzer_type||'passive';hwBuzT();$('hwMir').checked=HW.mirror;$('hwRev').checked=HW.reverse;hwPx();
- HWP.forEach(k=>{hwPinSel($('hw_'+k),HW[k],false)});hwPinSel($('hwBuz'),HW.buzzer,true);hwMark();
+ HWP.forEach(k=>{hwPinSel($('hw_'+k),HW[k],false)});hwPinSel($('hwBuz'),HW.buzzer,true);hwMark();if(BT)btDraw();
  const d=HW.defaults;$('hwDef').textContent=HWP.map(k=>HWU['hw_'+k].replace('MAX7219 ','').replace('Sensor ','')+' '+hwPinName(d[k])).join(', ');$('hwBoard').textContent=HW.board||'';
  $('hwUart').style.display=HW.uart_pins?'':'none';if(HW.uart)$('hwUartP').textContent=HW.uart.map(hwPinName).join(' / ');$('hwTrim').value=HW.trim||0;hwTrimShow(HW.bright_now)}
 function hwTrimShow(now,hwv){const v=+$('hwTrim').value;$('hwTrimV').textContent=(v>0?'+':v<0?'−':'±')+Math.abs(v);
@@ -492,6 +499,35 @@ $('hwTrim').addEventListener('input',()=>{hwTrimShow(HW&&HW.bright_now);clearTim
  if(j.ok){if(HW)HW.bright_now=j.bright_now;hwTrimShow(j.bright_now,j.bright_hw)}}catch(e){}},120)});
 function hwPx(){$('hwPx').textContent='= '+($('hwMod').value*8)+' × 8 Pixel'}
 $('hwMod').oninput=hwPx;
+// ---- Taster
+let BT=null;
+const BTA=[['none','nur melden'],['ack','Quittieren (Störung, Timer, Müll)'],['display','Display an/aus'],['mode','Modus weiter'],['page','nächste Seite'],
+ ['bright','Helligkeit weiter'],['timer','Timer starten/stoppen'],['prio_clear','Prio-Text löschen'],['beep','Ton spielen']];
+const BTARG={timer:'Dauer, z. B. 5 oder 4:30',beep:'info / ok / fehler / stoerung / alarm'};
+async function btLoad(){try{BT=await (await fetch('/api/buttons')).json()}catch(e){return}btDraw()}
+function btActSel(i,k){const b=BT.buttons[i],v=b[k],a=b[k+'_arg']||'';
+ return `<select id="bt_${k}${i}" onchange="BT.buttons[${i}].${k}=this.value;btDraw()">${BTA.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select>`+
+  (BTARG[v]?`<input type="text" id="bt_${k}a${i}" value="${esc(a)}" placeholder="${BTARG[v]}" title="${BTARG[v]}" style="width:110px" oninput="BT.buttons[${i}].${k}_arg=this.value">`:'')}
+function btDraw(){if(!BT||!HW)return;
+ for(let i=0;i<BT.max;i++)HWU['bt_p'+i]='Taster '+(i+1);
+ $('btT').innerHTML=BT.buttons.map((b,i)=>
+  `<div class="btr${b.pin<0?' off':''}"><div class="row" style="margin:0;gap:10px"><b style="min-width:66px">Taster ${i+1}</b>
+    <label class="il">Pin <select class="gp" id="bt_p${i}" onchange="BT.buttons[${i}].pin=+this.value;hwMark();this.closest('.btr').classList.toggle('off',+this.value<0)"></select></label>
+    <label class="il">nach <select onchange="BT.buttons[${i}].high=this.value==='1'"><option value="0" ${b.high?'':'selected'}>GND</option><option value="1" ${b.high?'selected':''}>3,3 V</option></select></label>
+    <input type="text" value="${esc(b.name||'')}" maxlength="20" placeholder="Name (optional)" style="width:150px" oninput="BT.buttons[${i}].name=this.value">
+    <span class="muted" id="bt_s${i}" style="margin-left:auto"></span>${b.pin>=0?`<button onclick="btPress(${i})" title="Kurzen Druck auslösen">Test</button>`:''}</div>
+   <div class="row" style="margin:6px 0 0;gap:8px"><span class="bta"><span class="muted">kurz</span>${btActSel(i,'short')}</span>
+    <span class="bta"><span class="muted">lang</span>${btActSel(i,'long')}</span></div></div>`).join('');
+ BT.buttons.forEach((b,i)=>hwPinSel($('bt_p'+i),b.pin,true));hwMark();btStat()}
+function btStat(){if(!BT)return;BT.buttons.forEach((b,i)=>{const e=$('bt_s'+i);if(!e)return;
+ e.innerHTML=b.pin<0?'':b.pressed?'<b style="color:var(--acc)">gedrückt</b>':b.count?`${b.last==='long'?'lang':'kurz'} vor ${dur(b.ago)} · ${b.count}×`:'–'})}
+async function btSave(){const b={buttons:BT.buttons.map(x=>({pin:x.pin,high:!!x.high,name:(x.name||'').trim(),short:x.short,short_arg:(x.short_arg||'').trim(),long:x.long,long_arg:(x.long_arg||'').trim()}))};
+ try{const j=await (await fetch('/api/buttons',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
+  toast(j.ok?'Taster gespeichert':'Taster: '+j.msg);if(j.ok)btLoad()}catch(e){toast('Fehler: '+e)}}
+async function btPress(i){try{await fetch('/api/buttons',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({press:i+1})});setTimeout(btPoll,300)}catch(e){}}
+async function btPoll(){if(!BT||document.hidden||location.hash!=='#hardware')return;try{const j=await (await fetch('/api/buttons')).json();
+ j.buttons.forEach((x,i)=>{const b=BT.buttons[i];b.pressed=x.pressed;b.count=x.count;b.last=x.last;b.ago=x.ago});btStat()}catch(e){}}
+setInterval(btPoll,1500);btLoad();
 // aktiver Summer: keine Lautstaerke (nur an/aus)
 function hwBuzT(){$('hwVol').closest('label').style.display=$('hwBuzT').value==='passive'?'':'none'}
 function hwVals(){const b={modules:+$('hwMod').value,rotate:+$('hwRot').value,led:$('hwLed').value,mirror:$('hwMir').checked,reverse:$('hwRev').checked,buzzer:+$('hwBuz').value,buzzer_type:$('hwBuzT').value,volume:+$('hwVol').value,trim:+$('hwTrim').value};HWP.forEach(k=>b[k]=+$('hw_'+k).value);return b}

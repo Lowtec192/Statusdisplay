@@ -79,7 +79,8 @@ String App::setServices(const String& json, bool persist) {
       if (x.cfg.key == st.cfg.key) return "Name '" + st.cfg.key + "' doppelt";
     st.cfg.icon = o["icon"] | "unknown";
     String t = o["type"] | "bar";
-    st.cfg.type = t == "text" ? SVC_TEXT : t == "state" ? SVC_STATE : SVC_BAR;
+    st.cfg.type = t == "text" ? SVC_TEXT : t == "state" ? SVC_STATE : t == "graph" ? SVC_GRAPH : SVC_BAR;
+    st.cfg.span = (uint16_t)constrain((int)(o["span"] | 60), 15, 1440);
     st.cfg.min = o["min"] | 0.0f;
     st.cfg.max = o["max"] | 100.0f;
     if (st.cfg.type == SVC_BAR && st.cfg.max == st.cfg.min) return "'" + st.cfg.key + "': min und max gleich";
@@ -98,6 +99,9 @@ String App::setServices(const String& json, bool persist) {
       if (old.cfg.key == st.cfg.key) {
         st.hasV = old.hasV; st.v = old.v; st.t = old.t; st.s = old.s; st.icon = old.icon;
         st.seen = old.seen; st.everSeen = old.everSeen;
+        if (old.cfg.type == SVC_GRAPH && st.cfg.type == SVC_GRAPH && old.cfg.span == st.cfg.span) {
+          st.hist = old.hist; st.histT = old.histT; st.acc = old.acc; st.accN = old.accN;   // Verlauf behalten
+        }
       }
     // neuer Dienst mit Quelle: vorhandenen Messwert gleich zeigen statt bis zum naechsten Wert "--"
     if (st.cfg.src.length() && !st.everSeen)
@@ -361,5 +365,6 @@ void App::servicesJson(JsonObject root) {
     if (st.cfg.src.length()) o["src"] = st.cfg.src;
     if (st.cfg.dec >= 0) o["dec"] = st.cfg.dec;
     if (st.cfg.unit.length()) o["unit"] = st.cfg.unit;
+    if (st.cfg.type == SVC_GRAPH) o["span"] = st.cfg.span;
   }
 }

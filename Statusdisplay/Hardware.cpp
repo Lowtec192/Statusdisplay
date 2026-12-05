@@ -115,6 +115,19 @@ static String pinErr(const char* what, int gpio) {
   return String(what) + ": GPIO " + gpio + " liegt beim " BOARD_NAME " nicht an der Stiftleiste (frei: " + boardPinRange() + ")";
 }
 
+const char* (*hwExtraPinUser)(int gpio) = nullptr;
+
+const char* hwPinUser(int g) {
+  if (g < 0) return nullptr;
+  if (g == hw.sck) return "MAX7219 CLK";
+  if (g == hw.mosi) return "MAX7219 DIN";
+  if (g == hw.cs) return "MAX7219 CS";
+  if (g == hw.sda) return "Sensor SDA";
+  if (g == hw.scl) return "Sensor SCL";
+  if (g == hw.buzzer) return "Summer";
+  return nullptr;
+}
+
 String Hardware::fromJson(JsonVariantConst d, bool& needRestart) {
   Hardware n = *this;
   if (!d["modules"].isNull()) n.modules = d["modules"].as<int>();
@@ -164,6 +177,11 @@ String Hardware::fromJson(JsonVariantConst d, bool& needRestart) {
   for (int i = 0; i < 5; i++)
     for (int j = i + 1; j < 5; j++)
       if (*vals[i] == *vals[j]) return "Pin doppelt belegt: " + boardPinName(*vals[i]);
+  for (int i = 0; i < 6 && hwExtraPinUser; i++) {
+    int v = i < 5 ? *vals[i] : n.buzzer;
+    const char* u = v >= 0 ? hwExtraPinUser(v) : nullptr;
+    if (u) return boardPinName(v) + " ist schon belegt (" + u + ")";
+  }
 #if defined(ARDUINO_USB_CDC_ON_BOOT) && !ARDUINO_USB_CDC_ON_BOOT
   // Ohne "USB CDC On Boot" laeuft Serial ueber UART0 = GPIO16 (TX) / GPIO17 (RX) - dort stoert jeder Log-Text
   for (int i = 0; i < 6; i++) {

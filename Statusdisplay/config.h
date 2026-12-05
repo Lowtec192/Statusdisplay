@@ -61,7 +61,7 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 // Speicherwaechter: Neustart, wenn eine Minute lang weniger frei ist bzw. der groesste Block kleiner ist
 #define MEM_GUARD_FREE  (24 * 1024)
 #define MEM_GUARD_BLOCK (10 * 1024)
-#define FW_VERSION "3.30"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
+#define FW_VERSION "3.31"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
 
 // Online-Update: GitHub-Repo mit den Releases (release.json + .bin je Board). "" = Online-Update aus.
 #define FW_REPO "Lowtec192/Statusdisplay"
@@ -105,11 +105,13 @@ inline uint32_t msSince(uint32_t now, uint32_t t) { return (int32_t)(now - t) > 
 //   type    : SVC_BAR   -> Balken aus Wert v zwischen min und max
 //             SVC_TEXT  -> kurzer Text/Wert in Mini-Schrift (z.B. "21°", "3.2k")
 //             SVC_STATE -> nur Zustand: ok / warn / err
+//             SVC_GRAPH -> Mini-Verlauf der letzten <span> Minuten als Saeulen (nur RAM, ab 3.31)
 //   timeout : Sekunden ohne Update -> Feld wird als "veraltet" markiert (0 = nie)
-enum SvcType { SVC_BAR, SVC_TEXT, SVC_STATE };
+enum SvcType { SVC_BAR, SVC_TEXT, SVC_STATE, SVC_GRAPH };
 inline const char* typeName(SvcType t) {
-  return t == SVC_BAR ? "bar" : t == SVC_TEXT ? "text" : "state";
+  return t == SVC_BAR ? "bar" : t == SVC_TEXT ? "text" : t == SVC_GRAPH ? "graph" : "state";
 }
+#define GRAPH_POINTS 96           // Messpunkte je Verlauf (= breitestes Feld)
 
 struct ServiceDef {
   const char* key;

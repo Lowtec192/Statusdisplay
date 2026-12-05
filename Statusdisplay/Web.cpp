@@ -20,6 +20,7 @@
 #include "Backup.h"
 #include "Weather.h"
 #include "Waste.h"
+#include "Buttons.h"
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
 #include <Preferences.h>
@@ -641,6 +642,29 @@ void WebUi::startServer() {
     String err = app.timerCommand(body);
     reply(!err.length(), err);
   });
+  // Externe Taster
+  server.on("/api/buttons", HTTP_GET, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    buttons.stateJson(doc.to<JsonObject>(), millis());
+    String s;
+    serializeJson(doc, s);
+    server.send(200, "application/json", s);
+  });
+  server.on("/api/buttons", HTTP_POST, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    if (!bodyJson(server, doc)) { reply(false, "kein JSON"); return; }
+    if (!doc["press"].isNull()) {                 // Testen ohne Taster: {"press":1,"long":false}
+      int n = doc["press"] | 0;
+      if (n < 1 || n > MAX_BUTTONS) { reply(false, "press: 1.." + String(MAX_BUTTONS)); return; }
+      if (buttons.onPress) buttons.onPress(n - 1, doc["long"] | false);
+      reply(true, "");
+      return;
+    }
+    String err = buttons.configure(doc.as<JsonVariantConst>());
+    reply(!err.length(), err);
+  });
   // Sicherung aller Einstellungen als Datei (enthaelt Passwoerter!)
   server.on("/api/backup", HTTP_GET, [this]() {
     if (!auth()) return;
@@ -862,6 +886,7 @@ void WebUi::handleStatus() {
     }
   }
   if (app.timerRunning() || app.timerRinging()) app.timerJson(doc["timer"].to<JsonObject>(), now);
+  if (buttons.any()) buttons.statusJson(doc["buttons"].to<JsonArray>(), now);
   if (verbund.role != ROLE_SLAVE && wx.data().ok) wx.statusJson(doc["weather"].to<JsonObject>());
   if (verbund.role != ROLE_SLAVE && waste.enabled()) waste.statusJson(doc["waste"].to<JsonObject>());
   if (verbund.role != ROLE_SLAVE && klip.printers.size()) {   // Klipper-Drucker (fuer ioBroker & Co.)
@@ -1090,6 +1115,7 @@ void WebUi::handleApiIndex() {
     {"GET|POST /api/weather", "Wetter (Open-Meteo): {\"enabled\":true,\"lat\":50.83,\"lon\":12.92,\"place\":\"Chemnitz\",\"interval\":15} | {\"action\":\"refresh\"}"},
     {"GET|POST /api/waste", "Muellabfuhr (ICS): {\"enabled\":true,\"url\":\"https://..\",\"remind\":\"18:00\",\"beep\":true,\"filter\":\"Gelb, Bio\"} | {\"action\":\"refresh\"|\"ack\"}"},
     {"GET|POST /api/timer", "Kurzzeit-Timer: {\"min\":10,\"name\":\"Pizza\"} | {\"sec\":90} | {\"time\":\"4:30\"} | {\"add\":60} | {\"action\":\"stop\"|\"ack\"}; GET ?start=10m"},
+    {"GET|POST /api/buttons", "Taster: {\"buttons\":[{\"pin\":0,\"name\":\"Flur\",\"short\":\"ack\",\"long\":\"timer\",\"long_arg\":\"10\"}]} | {\"press\":1,\"long\":false}"},
     {"GET /api/backup", "alle Einstellungen als JSON-Datei (enthaelt Passwoerter)"},
     {"POST /api/restore", "Sicherung einspielen: {\"backup\":{...},\"net\":false,\"link\":false} -> Neustart"},
     {"POST /api/reboot", "Neustart"},

@@ -26,3 +26,7 @@ struct Hardware {
 };
 
 extern Hardware hw;
+// Weitere Pin-Nutzer ausserhalb von Hardware (Taster): Name oder nullptr; wird beim Speichern geprueft
+extern const char* (*hwExtraPinUser)(int gpio);
+// Wer nutzt diesen GPIO laut Hardware? ("MAX7219 CLK", "Summer", ...) oder nullptr
+const char* hwPinUser(int gpio);

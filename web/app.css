@@ -99,3 +99,5 @@ body.hasbg footer.credit{color:#c8ccd4;text-shadow:0 1px 3px #000}.hg{border-top
 .pins{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:6px}.pins>div{display:flex;flex-direction:column;gap:6px}.pins label.il{justify-content:space-between}.pins select{min-width:0;flex:1;max-width:240px}.pins>div>.muted{font-size:12px}
 option.busy{color:#7d828c}
 #wHits button{display:flex;flex-direction:column;align-items:flex-start;gap:1px;padding:5px 10px}#wHits .muted{font-size:11px}
+.btr{border-top:1px solid var(--line);padding:8px 0}.btr.off .row+.row{display:none}.btr.off b{color:var(--dim)}
+.btr select{width:auto;max-width:100%}.bta{display:flex;gap:6px;align-items:center;flex-wrap:wrap}.bta>.muted{min-width:58px}

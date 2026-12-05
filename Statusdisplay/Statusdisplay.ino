@@ -33,6 +33,7 @@
 #include "Klipper.h"
 #include "Weather.h"
 #include "Waste.h"
+#include "Buttons.h"
 #include <Preferences.h>
 #if WDT_SEC
 #include <esp_task_wdt.h>
@@ -44,6 +45,7 @@ Rss rss;
 Osm osm;                                 // Messwerte einer senseBox (openSenseMap.org)
 Weather wx;                              // Wetter von Open-Meteo
 Waste waste;                             // Muellabfuhr aus einem ICS-Kalender
+Buttons buttons;                         // externe Taster
 App app(disp, net, rss);
 WebUi web(disp, net, rss, app);
 EnvSensor env;                           // BME280/BMP280/BME680 am I2C (optional)
@@ -169,6 +171,16 @@ void setup() {
   app.onTimerBeep = []() {
     if (alerts.sound) alerts.sound(BEEP_OK);
     else beeper.play(BEEP_OK);
+  };
+  hwExtraPinUser = [](int g) { return buttons.userOf(g); };
+  buttons.hwUser = [](int g) { return hwPinUser(g); };
+  buttons.begin();
+  buttons.onPress = [](int i, bool lng) {
+    const String* arg = nullptr;
+    const String& act = buttonAction(buttons.cfg[i], lng, &arg);
+    net.publish(("button/" + String(i + 1)).c_str(), lng ? "long" : "short", false);
+    String e = app.runAction(act, *arg);
+    if (e.length()) Serial.printf("[taster] %d: %s\n", i + 1, e.c_str());
   };
   app.onAck = []() {                             // Quittieren (BOOT-Taste, REST, MQTT) beendet auch Timer und Muell-Erinnerung
     app.timerAck();
@@ -322,6 +334,7 @@ void loop() {
   lap(LOAD_SENSOR);
   beeper.loop(now);
   if (verbund.role != ROLE_SLAVE) alerts.loop(now);
+  buttons.loop(now);
 #if PIN_BOOT >= 0
   // Zugang vergessen: BOOT-Taste 5 s halten -> Login wie in config.h
   static uint32_t bootDown = 0;

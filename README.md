@@ -485,6 +485,31 @@ MQTT `cmd/timer`: `10` (Zahl = Minuten), `90s`, `5m`, `1h30m`, `4:30`, `stop`, `
 REST `POST /api/timer`: `{"min":10,"name":"Tee"}`, `{"sec":90}`, `{"time":"4:30"}`, `{"add":60}` (verlängern),
 `{"action":"stop"}`, `{"action":"ack"}`; für einfache Skripte auch `GET /api/timer?start=10m&name=Tee`.
 
+## Taster
+
+Bis zu 4 Taster an freien Pins (Einstellungen → Hardware → **Taster**). Ein Taster zwischen Pin und **GND** reicht
+(interner Pull-up); wahlweise „nach 3,3 V“ mit internem Pull-down. Belegte Pins (MAX7219, Sensor, Summer, andere
+Taster, serielle Schnittstelle) sind in den Pin-Listen markiert und gesperrt – auch umgekehrt in der Hardware-Karte.
+
+Je Taster eine Aktion für **kurz** und für **lang** (ab 0,7 s gehalten, löst schon beim Halten aus). Ist für lang
+nichts gewählt, zählt auch ein langer Druck als kurz.
+
+| Aktion | was passiert |
+|---|---|
+| nur melden | nichts am Display – nur MQTT/ioBroker (siehe unten) |
+| Quittieren | Störung, Timer-Klingeln und Müll-Erinnerung quittieren (wie die BOOT-Taste) |
+| Display an/aus | Modus „aus“ und zurück zum vorherigen Modus |
+| Modus weiter | Auto → Uhr → Übersicht → News → Auto |
+| nächste Seite | nächste Seite der Übersicht (aus Uhr/News: zur Übersicht) |
+| Helligkeit weiter | Automatik → hell → mittel → dunkel → Automatik |
+| Timer starten/stoppen | Kurzzeit-Timer mit der eingetragenen Dauer (z. B. `5`, `4:30`); läuft er, wird er gestoppt bzw. quittiert |
+| Prio-Text löschen | wie `cmd/prio_clear` |
+| Ton spielen | `info` / `ok` / `fehler` / `stoerung` / `alarm` |
+
+Jeder Druck wird zusätzlich gemeldet: MQTT `<base>/button/<n>` = `short` / `long` (nicht retained) und in
+`/api/status` unter `buttons` (Zähler, für den ioBroker-Adapter). Ohne Taster testen: `POST /api/buttons {"press":1}`.
+Taster gehen am Master bzw. Einzelgerät; die Pins werden mitgesichert und zwischen C6 und S3 umgerechnet.
+
 ## Empfangene Werte
 
 **Werte** → **Empfangene Werte (MQTT / REST)** listet alles, was an `…/svc/<Name>` bzw. `/api/svc/<Name>` ankommt,
@@ -528,6 +553,7 @@ ioBroker oder Shortcuts gleichermaßen. `1/0`, `true/false`, `on/off` werden als
 | `GET/POST /api/osm` | openSenseMap: `{"enabled":true,"box":"<ID oder Link>","interval":5,"max_age":60}`, `{"action":"refresh"}` holt sofort |
 | `GET/POST /api/weather` | Wetter: `{"enabled":true,"lat":50.83,"lon":12.92,"place":"Chemnitz","interval":15}`, `{"action":"refresh"}` |
 | `GET/POST /api/waste` | Müllabfuhr: `{"enabled":true,"url":"https://…","remind":"18:00","beep":true,"filter":"Gelb, Bio"}`, `{"action":"refresh"}`, `{"action":"ack"}` |
+| `GET/POST /api/buttons` | Taster: `{"buttons":[{"pin":0,"high":false,"name":"Flur","short":"ack","long":"timer","long_arg":"10"}]}`, `{"press":1,"long":false}` löst einen Druck aus |
 | `GET/POST /api/timer` | Kurzzeit-Timer: `{"min":10,"name":"Tee"}`, `{"time":"4:30"}`, `{"add":60}`, `{"action":"stop"\|"ack"}`; `GET ?start=10m` |
 | `GET /api/inbox` | zuletzt per MQTT/REST empfangene svc-Werte (`POST` leert) |
 
@@ -575,6 +601,8 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `History.h/.cpp` | Verlauf CPU-Last, Temperatur, WLAN-Signal, freier Speicher (2 h je Minute, 24 h je 5 min, nur RAM) für Werte → Verlauf |
 | `OnlineUpdate.h/.cpp` | Online-Update aus den GitHub-Releases (prüfen, laden, SHA-256), auch für Slaves mit anderem Chip |
 | `GithubCerts.h` | Root-Zertifikate für github.com / release-assets.githubusercontent.com |
+| `Buttons.h/.cpp` | externe Taster: Entprellen, kurz/lang, Pins im Flash (`btn`) |
+| `AppActions.cpp` | … Aktionen der Taster (Quittieren, Display an/aus, Modus, Seite, Helligkeit, Timer …) |
 | `Weather.h/.cpp` | Wetter von Open-Meteo, Quellen `wx_*` mit wechselndem Icon |
 | `Waste.h/.cpp` | Müllabfuhr: ICS-Kalender zeilenweise lesen (RRULE, EXDATE), Quellen `muell_*`, Erinnerung am Vorabend |
 | `Fetch.h/.cpp` | HTTP(S)-Abruf im Hintergrund-Task (Weiterleitungen, webcal://) für Wetter und Müllkalender |
@@ -587,7 +615,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 ## Für Entwickler: Host-Tests
 
 Der Ordner `tests/` baut die Firmware für den PC (g++ mit AddressSanitizer/UndefinedBehaviorSanitizer) gegen
-Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 27 Testreihen laufen – vom RSS-Parser bis zum
+Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 28 Testreihen laufen – vom RSS-Parser bis zum
 kompletten Verbund aus Master und zwei Slaves. Voraussetzung: Linux oder WSL mit g++, git und `timeout`.
 
 ```
@@ -661,7 +689,10 @@ Die Dienste stellst du in der Web-UI ein, bis zu 24 (`MAX_SERVICES`) auf bis zu 
 ist nur noch die Werkseinstellung für den ersten Start und den Knopf „Werkseinstellung“.
 
 - **Name** = MQTT-Topic `statusdisplay/svc/<Name>` (nur a–z, 0–9, `_`, `-`)
-- **Typ**: Balken (Wert zwischen min und max), Wert/Text (Minischrift), Zustand (ok/warn/err)
+- **Typ**: Balken (Wert zwischen min und max), Wert/Text (Minischrift), Zustand (ok/warn/err),
+  **Verlauf** (Mini-Graph: die Werte der letzten 15 min … 24 h als Säulen, neuester rechts; min = max, z. B. 0 / 0,
+  passt die Skala an die Daten an). Der Verlauf sammelt auch bei dunklem Display, liegt aber nur im RAM und beginnt
+  nach einem Neustart neu; in der Web-UI steht er als kleine Kurve neben dem Wert
 - **Timeout**: so viele Sekunden ohne Update, dann gilt der Wert als veraltet; 0 = nie
 - **Einheit / Stellen** (nur Typ Wert/Text): z. B. `°`, `%`, `µg` und 0–2 Nachkommastellen, „auto“ wählt selbst
 - **Quelle** (Auswahlliste): „MQTT / REST“ oder ein Messwert von Rack-Sensor, Feinstaubsensor oder openSenseMap

@@ -87,7 +87,7 @@ void App::drawOverview(Display& d, int page, uint32_t pageT0, uint32_t now) {
     }
     if (showIcon) d.icon(s.iconName().c_str(), x0);
     if (cw < 3) continue;
-    if (stale) {                                              // veraltet: gepunktete Linie
+    if (stale && s.cfg.type != SVC_GRAPH) {                   // veraltet: gepunktete Linie (Verlauf zeigt die Vergangenheit weiter)
       for (int x = cx; x <= cr; x += 2) d.pixel(x, 4);
       continue;
     }
@@ -109,6 +109,7 @@ void App::drawOverview(Display& d, int page, uint32_t pageT0, uint32_t now) {
         d.icon(name, cx + (cw - Display::iconWidth(name)) / 2);
         break;
       }
+      case SVC_GRAPH: drawGraph(d, s, cx, cr); break;
     }
   }
   // Trenner zwischen den Feldern: in der letzten Spalte jedes Feldes (dort ist sonst immer frei)
@@ -118,6 +119,33 @@ void App::drawOverview(Display& d, int page, uint32_t pageT0, uint32_t now) {
       for (int y = 0; y < 8; y++)
         if (sepStyle == 2 || (y % 2 == 1)) d.pixel(x, y, true);
     }
+}
+
+// Mini-Verlauf: je Spalte ein Punkt (neuester rechts) als Saeule von unten; min = max -> Skala aus den Daten
+void App::drawGraph(Display& d, const ServiceState& s, int x0, int x1) {
+  int cw = x1 - x0 + 1;
+  if (cw < 2) return;
+  int n = min(cw, GRAPH_POINTS);
+  bool any = false;
+  for (int i = GRAPH_POINTS - n; i < (int)s.hist.size(); i++) if (s.hist[i] == s.hist[i]) any = true;
+  if (!any) {                                            // noch keine Daten: gepunktete Linie wie "veraltet"
+    for (int x = x0; x <= x1; x += 2) d.pixel(x, 4);
+    return;
+  }
+  const float* p = s.hist.data() + GRAPH_POINTS - n;
+  float lo = s.cfg.min, hi = s.cfg.max;
+  if (lo == hi) {
+    lo = INFINITY; hi = -INFINITY;
+    for (int i = 0; i < n; i++) if (p[i] == p[i]) { lo = min(lo, p[i]); hi = max(hi, p[i]); }
+    if (lo > hi) return;
+    if (hi - lo < 1e-6f) { lo -= 1; hi += 1; }           // gleichbleibend: halbe Hoehe
+  }
+  for (int i = 0; i < n; i++) {
+    float v = p[i];
+    if (v != v) continue;
+    int h = 1 + (int)lroundf(constrain((v - lo) / (hi - lo), 0.0f, 1.0f) * 7);
+    d.fillRect(x1 - n + 1 + i, 8 - h, 1, h);
+  }
 }
 
 void App::drawConn(Display& d, uint32_t now) {
