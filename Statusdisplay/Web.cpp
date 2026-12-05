@@ -18,6 +18,8 @@
 #include "History.h"
 #include "Klipper.h"
 #include "Backup.h"
+#include "Weather.h"
+#include "Waste.h"
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
 #include <Preferences.h>
@@ -582,6 +584,63 @@ void WebUi::startServer() {
       reply(!err.length(), err);
     }
   });
+  // Wetter (Open-Meteo)
+  server.on("/api/weather", HTTP_GET, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    wx.stateJson(doc.to<JsonObject>(), millis());
+    String s;
+    serializeJson(doc, s);
+    server.send(200, "application/json", s);
+  });
+  server.on("/api/weather", HTTP_POST, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    if (!bodyJson(server, doc)) { reply(false, "kein JSON"); return; }
+    String err = wx.configure(doc.as<JsonVariantConst>());
+    reply(!err.length(), err);
+  });
+  // Muellabfuhr (ICS-Kalender)
+  server.on("/api/waste", HTTP_GET, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    waste.stateJson(doc.to<JsonObject>(), millis());
+    String s;
+    serializeJson(doc, s);
+    server.send(200, "application/json", s);
+  });
+  server.on("/api/waste", HTTP_POST, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    if (!bodyJson(server, doc)) { reply(false, "kein JSON"); return; }
+    String err = waste.configure(doc.as<JsonVariantConst>());
+    reply(!err.length(), err);
+  });
+  // Kurzzeit-Timer: {"min":10,"name":"Pizza"} | {"sec":90} | {"time":"4:30"} | {"add":60} | {"action":"stop"|"ack"}
+  server.on("/api/timer", HTTP_GET, [this]() {
+    if (!auth()) return;
+    if (server.hasArg("start") || server.hasArg("stop")) {       // auch per GET (Skripte): ?start=10m&name=Tee
+      JsonDocument q;
+      if (server.hasArg("stop")) q["action"] = "stop";
+      else { q["time"] = server.arg("start"); q["name"] = server.arg("name"); }
+      String js;
+      serializeJson(q, js);
+      String err = app.timerCommand(js);
+      if (err.length()) { reply(false, err); return; }
+    }
+    JsonDocument doc;
+    app.timerJson(doc.to<JsonObject>(), millis());
+    String s;
+    serializeJson(doc, s);
+    server.send(200, "application/json", s);
+  });
+  server.on("/api/timer", HTTP_POST, [this]() {
+    if (!auth()) return;
+    String body = server.hasArg("plain") ? server.arg("plain") : String("");
+    if (!body.length()) { reply(false, "Dauer fehlt"); return; }
+    String err = app.timerCommand(body);
+    reply(!err.length(), err);
+  });
   // Sicherung aller Einstellungen als Datei (enthaelt Passwoerter!)
   server.on("/api/backup", HTTP_GET, [this]() {
     if (!auth()) return;
@@ -802,6 +861,9 @@ void WebUi::handleStatus() {
         if (!r[k].isNull()) o[k] = r[k];
     }
   }
+  if (app.timerRunning() || app.timerRinging()) app.timerJson(doc["timer"].to<JsonObject>(), now);
+  if (verbund.role != ROLE_SLAVE && wx.data().ok) wx.statusJson(doc["weather"].to<JsonObject>());
+  if (verbund.role != ROLE_SLAVE && waste.enabled()) waste.statusJson(doc["waste"].to<JsonObject>());
   if (verbund.role != ROLE_SLAVE && klip.printers.size()) {   // Klipper-Drucker (fuer ioBroker & Co.)
     JsonDocument k;
     klip.stateJson(k.to<JsonObject>(), now);
@@ -1025,6 +1087,9 @@ void WebUi::handleApiIndex() {
     {"POST /api/rss_refresh", "RSS sofort laden"},
     {"GET|POST /api/schedule", "Helligkeit/Zeitplan"},
     {"GET|POST /api/settings", "WLAN/MQTT (POST startet neu, mit \"restart\":false nicht)"},
+    {"GET|POST /api/weather", "Wetter (Open-Meteo): {\"enabled\":true,\"lat\":50.83,\"lon\":12.92,\"place\":\"Chemnitz\",\"interval\":15} | {\"action\":\"refresh\"}"},
+    {"GET|POST /api/waste", "Muellabfuhr (ICS): {\"enabled\":true,\"url\":\"https://..\",\"remind\":\"18:00\",\"beep\":true,\"filter\":\"Gelb, Bio\"} | {\"action\":\"refresh\"|\"ack\"}"},
+    {"GET|POST /api/timer", "Kurzzeit-Timer: {\"min\":10,\"name\":\"Pizza\"} | {\"sec\":90} | {\"time\":\"4:30\"} | {\"add\":60} | {\"action\":\"stop\"|\"ack\"}; GET ?start=10m"},
     {"GET /api/backup", "alle Einstellungen als JSON-Datei (enthaelt Passwoerter)"},
     {"POST /api/restore", "Sicherung einspielen: {\"backup\":{...},\"net\":false,\"link\":false} -> Neustart"},
     {"POST /api/reboot", "Neustart"},
@@ -1145,6 +1210,7 @@ void WebUi::handleBeepPost() {
   if (doc["ack"] | false) {
     alerts.ack();
     beeper.stop();
+    if (app.onAck) app.onAck();
     reply(true, "quittiert");
     return;
   }

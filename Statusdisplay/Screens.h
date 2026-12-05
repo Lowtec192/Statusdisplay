@@ -57,11 +57,13 @@ struct ServiceState {
   float v = 0;
   String t;              // Text (leer = keiner)
   String s;              // "ok" / "warn" / "err" / ""
+  String icon;           // Icon aus dem Wert ({"i":"rain"}), leer = Icon des Dienstes
   uint32_t seen = 0;
   bool everSeen = false;
   void update(const String& payload);
   bool stale(uint32_t now) const;
   String label() const;
+  const String& iconName() const { return icon.length() ? icon : cfg.icon; }
 };
 
 struct TextItem {
@@ -160,6 +162,19 @@ public:
     for (auto& s : svc) if (s.cfg.key == key) return true;
     return false;
   }
+  // Kurzzeit-Timer (Kuechenwecker): laeuft auf den Prio-Displays, am Ende Ton bis zum Quittieren (max. 1 min)
+  String timerStart(int32_t sec, const String& name);   // Fehlertext, leer = ok
+  void timerStop();
+  bool timerAck();                   // Klingeln beenden; true = es hat geklingelt
+  bool timerRunning() const { return timerEndT != 0; }
+  bool timerRinging() const { return timerRingT != 0; }
+  int32_t timerLeft(uint32_t now) const;   // Sekunden (aufgerundet), 0 = keiner
+  void timerJson(JsonObject o, uint32_t now) const;
+  String timerCommand(const String& payload);   // MQTT/REST: "10" (min), "90s", "5m", "1:30", "stop", "ack", JSON
+  static int32_t parseDuration(const String& s);   // Sekunden, -1 = unlesbar
+  std::function<void()> onTimerBeep;
+  std::function<void()> onAck;        // "quittieren" (BOOT-Taste, REST, MQTT): auch Timer, Muell-Erinnerung
+  const String& prioTextNow() const { return prioText; }  // Ton am Ende (Hauptprogramm: Summer + Slaves)
   void stateJson(JsonObject o);      // fuer die Web-UI
   int scheduleRule() const { return schedRule; }   // gerade greifende Zeitplan-Regel, -1 = Grundhelligkeit
   bool scheduleOff() const { return schedOff; }
@@ -191,6 +206,11 @@ private:
   bool zoneOn(size_t i) const;       // Zone leuchtet (Modus, Zeitplan, Prio weckt nur ihr Display)
   String resolveZone(const String& z) const;   // "M" / Seriennummer, "" = unbekannt
   void forceAll();
+  uint32_t timerEndT = 0, timerRingT = 0, timerBeepT = 0, timerDur = 0;
+  String timerName;
+  bool timerActive() const { return timerEndT || timerRingT; }
+  void timerLoop(uint32_t now);
+  void drawTimer(Display& d, uint32_t now);
   Net& net;
   Rss& rss;
   std::vector<ServiceState> svc;

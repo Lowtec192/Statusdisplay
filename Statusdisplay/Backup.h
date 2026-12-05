@@ -14,7 +14,7 @@
 
 // eigene Namensraeume (nicht: "diag" - Fehlerprotokoll des Geraets selbst)
 static const char* const BACKUP_NS[] = {"net", "api", "auth", "sys", "ui", "hw", "sched", "svc", "app", "scenes",
-                                        "pins", "rss", "icons", "link", "sens", "beep", "osm", "oupd", "klip"};
+                                        "pins", "rss", "icons", "link", "sens", "beep", "osm", "oupd", "klip", "wx", "waste"};
 // Schluessel im Namensraum "hw", die GPIO-Nummern sind (255 = keiner)
 static const char* const BACKUP_HW_PINS[] = {"sck", "mosi", "cs", "sda", "scl", "buz"};
 

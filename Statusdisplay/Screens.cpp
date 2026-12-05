@@ -23,6 +23,7 @@ void ServiceState::update(const String& payload) {
   hasV = false;
   t = "";
   s = "";
+  icon = "";
   if (p.startsWith("{")) {
     JsonDocument doc;
     if (deserializeJson(doc, p) == DeserializationError::Ok) {
@@ -30,6 +31,7 @@ void ServiceState::update(const String& payload) {
       if (doc["t"].is<const char*>()) t = (const char*)doc["t"];
       else if (!doc["t"].isNull()) t = doc["t"].as<String>();
       if (doc["s"].is<const char*>()) { s = (const char*)doc["s"]; s.toLowerCase(); }
+      if (doc["i"].is<const char*>()) icon = (const char*)doc["i"];   // Icon wechselt mit dem Wert (Wetter, Muell)
     }
   } else {
     String l = p;
@@ -131,6 +133,9 @@ void App::onMessage(const String& sub, const String& payload) {
   } else if (sub == "cmd/scroll_ms") {            // Lauftext-Tempo fuer alle: ms pro Pixel
     String err = setScrollMs(payload.toInt());
     if (err.length()) Serial.printf("[app] %s\n", err.c_str());
+  } else if (sub == "cmd/timer") {               // Kurzzeit-Timer: "10" = 10 min, "90s", "1:30", "stop", "ack", JSON
+    String err = timerCommand(payload);
+    if (err.length()) Serial.printf("[timer] %s\n", err.c_str());
   } else if (sub == "cmd/brightness") {
     int v = payload.toInt();
     brightOverride = v < 0 ? -1 : constrain(v, 0, 15);
@@ -157,6 +162,7 @@ void App::onMessage(const String& sub, const String& payload) {
     if (p == "ack" || p == "quit") {
       alerts.ack();
       beeper.stop();
+      if (onAck) onAck();
     } else if (uint8_t b = beepFromName(p)) {
       if (alerts.sound) alerts.sound(b);
     } else if (p.indexOf(':') > 0 && !Beeper::rtttlCheck(p).length()) {   // RTTTL-Melodie
@@ -283,6 +289,7 @@ void App::saveFlags() {
 void App::update() {
   uint32_t now = millis();
   if (link && link->rev != zonesRev) syncZones();
+  timerLoop(now);
   updatePower();
   if (curOn) {                         // aus: Modus "off" oder Zeitplan
     planZones(now);
@@ -324,7 +331,9 @@ void App::stateJson(JsonObject o) {
   uint32_t now = millis();
   o["mode"] = mode;
   const Zone& z0 = zones[0];
-  o["screen"] = zonePrioActive(0) ? String("prio")
+  if (timerActive()) timerJson(o["timer"].to<JsonObject>(), now);
+  o["screen"] = timerActive() && zoneIn(prioZones, 0) ? String("timer")
+              : zonePrioActive(0) ? String("prio")
               : z0.tk.on ? (z0.tk.it.news ? String("news") : String("text"))
               : (mode == "auto" ? (z0.content == "auto" ? screen : z0.content) : mode);
   o["brightness"] = curBright;
@@ -370,7 +379,7 @@ void App::stateJson(JsonObject o) {
   for (size_t i = 0; i < svc.size(); i++) {
     JsonObject s = a.add<JsonObject>();
     s["key"] = svc[i].cfg.key;
-    s["icon"] = svc[i].cfg.icon;
+    s["icon"] = svc[i].iconName();               // ggf. aus dem Wert (Wetter)
     s["type"] = typeName(svc[i].cfg.type);
     if (svc[i].cfg.src.length()) s["src"] = svc[i].cfg.src;
     s["page"] = svc[i].cfg.page;

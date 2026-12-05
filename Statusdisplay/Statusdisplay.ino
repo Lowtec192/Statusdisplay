@@ -31,6 +31,8 @@
 #include "OnlineUpdate.h"
 #include "History.h"
 #include "Klipper.h"
+#include "Weather.h"
+#include "Waste.h"
 #include <Preferences.h>
 #if WDT_SEC
 #include <esp_task_wdt.h>
@@ -40,6 +42,8 @@ Display disp(MODULES, PIN_SCK, PIN_MOSI, PIN_CS, SPI_HZ, ROTATE, MIRROR, REVERSE
 Net net;
 Rss rss;
 Osm osm;                                 // Messwerte einer senseBox (openSenseMap.org)
+Weather wx;                              // Wetter von Open-Meteo
+Waste waste;                             // Muellabfuhr aus einem ICS-Kalender
 App app(disp, net, rss);
 WebUi web(disp, net, rss, app);
 EnvSensor env;                           // BME280/BMP280/BME680 am I2C (optional)
@@ -143,6 +147,33 @@ void setup() {
   };
   osm.onValue = [](const String& k, const String& v, const String& label, uint32_t age) { app.putSensor(k, v, label, age); };
   osm.onBoxChange = []() { app.dropSensors("osm_"); };
+  wx.begin();
+  wx.onValue = [](const String& k, const String& v, const String& label) { app.putSensor(k, v, label); };
+  wx.onPlaceChange = []() { app.dropSensors("wx_"); };
+  waste.begin();
+  waste.onValue = [](const String& k, const String& v, const String& label) { app.putSensor(k, v, label); };
+  waste.onDrop = [](const String& prefix) { app.dropSensors(prefix); };
+  waste.onRemind = [](const String& text, bool withBeep) {
+    JsonDocument d;
+    d["text"] = text;
+    if (!app.prioActive()) d["prio"] = true;     // sonst nicht ueber einen fremden Prio-Text schreiben
+    else d["repeat"] = 3;
+    String js;
+    serializeJson(d, js);
+    app.onMessage("text", js);
+    if (withBeep && alerts.sound && (!alerts.quiet || disp.isOn())) alerts.sound(BEEP_INFO);
+  };
+  waste.onRemindEnd = [](const String& text) {
+    if (app.prioTextNow() == text) app.onMessage("cmd/prio_clear", "");
+  };
+  app.onTimerBeep = []() {
+    if (alerts.sound) alerts.sound(BEEP_OK);
+    else beeper.play(BEEP_OK);
+  };
+  app.onAck = []() {                             // Quittieren (BOOT-Taste, REST, MQTT) beendet auch Timer und Muell-Erinnerung
+    app.timerAck();
+    waste.ack();
+  };
   net.mqttEnabled = verbund.role != ROLE_SLAVE;   // Slave bekommt alles vom Master
   net.begin([](const String& sub, const String& payload) { app.onMessage(sub, payload); });
   verbund.myLed = hw.led;
@@ -272,10 +303,14 @@ void loop() {
     if (verbund.role != ROLE_SLAVE)
       // nur wenn gerade kein Text laeuft und ein Display leuchtet (aus: niemand liest die Schlagzeilen);
       // "jetzt abrufen" und der erste Abruf nach dem Start gehen immer
-      rss.loop(!app.tickerRunning() && !fwOnline.fetching() && (app.anyLit() || rss.refreshPending()));
+      rss.loop(!app.tickerRunning() && !fwOnline.fetching() && !waste.fetching() && (app.anyLit() || rss.refreshPending()));
     if (verbund.role != ROLE_SLAVE)
-      osm.loop(!rss.fetching() && !fwOnline.fetching());
-    fwOnline.loop(now, !rss.fetching() && !osm.fetching());    // neue Firmware auf GitHub?
+      osm.loop(!rss.fetching() && !fwOnline.fetching() && !waste.fetching());
+    fwOnline.loop(now, !rss.fetching() && !osm.fetching() && !waste.fetching());    // neue Firmware auf GitHub?
+    if (verbund.role != ROLE_SLAVE) {
+      wx.loop(now, !fwOnline.fetching());                       // Wetter (HTTP, kein TLS)
+      waste.loop(now, !rss.fetching() && !osm.fetching() && !fwOnline.fetching());   // Muellkalender (meist HTTPS)
+    }
     if (verbund.role != ROLE_SLAVE)
       klip.loop(now, !fwOnline.fetching());                     // 3D-Drucker (HTTP, kein TLS)
     lap(LOAD_NET);
@@ -306,6 +341,7 @@ void loop() {
     if (bootDown && bootDown != 0xFFFFFFFF && now - bootDown > 40 && now - bootDown < 1500) {
       alerts.ack();                              // kurz gedrueckt: Stoerung quittieren
       beeper.stop();
+      if (app.onAck) app.onAck();
     }
     bootDown = 0;
   }
@@ -319,7 +355,7 @@ void loop() {
     String v = verbund.takeNetUpdate();                   // Slave: Master sagt "hol dir Version X von GitHub"
     if (v.length()) verbund.netUpdateFailed(fwOnline.install(disp, v));   // kehrt nur bei Fehler zurueck
   }
-  if (!rss.fetching() && !osm.fetching() && !fwOnline.fetching()) {
+  if (!rss.fetching() && !osm.fetching() && !fwOnline.fetching() && !waste.fetching()) {
     String v = fwOnline.takeRequest();                    // Web-UI/REST: Online-Update dieses Geraets
     if (v.length()) fwOnline.install(disp, v);
   }

@@ -59,7 +59,7 @@ void App::drawOverview(Display& d, int page, uint32_t pageT0, uint32_t now) {
     bool stale = s.stale(now);
     if (s.s == "err" && !stale && !blinkFast) continue;        // ganzes Feld blinkt
     bool showIcon = !(s.s == "warn" && !stale && !blinkSlow);
-    int iw = Display::iconWidth(s.cfg.icon.c_str());
+    int iw = Display::iconWidth(s.iconName().c_str());
     int cx = x0 + iw + 2;
     int cr = slotEnd - 2;                                     // letzte nutzbare Spalte
     int cw = cr - cx + 1;
@@ -72,12 +72,12 @@ void App::drawOverview(Display& d, int page, uint32_t pageT0, uint32_t now) {
       // Ausrichtung im verfuegbaren Bereich [left..cr]: 0 rechts, 1 mittig, 2 links (direkt am Icon)
       auto place = [&](int w, int left) { return align == 0 ? cr - w + 1 : align == 1 ? left + (cr - left + 1 - w) / 2 : left; };
       if (w5 <= cw) {
-        if (showIcon) d.icon(s.cfg.icon.c_str(), x0);
+        if (showIcon) d.icon(s.iconName().c_str(), x0);
         d.text(lc, place(w5, cx), F5);
       } else if (w5 <= full) {
         d.text(lc, place(w5, x0), F5);
       } else if (w3 <= cw) {
-        if (showIcon) d.icon(s.cfg.icon.c_str(), x0);
+        if (showIcon) d.icon(s.iconName().c_str(), x0);
         d.text(lc, place(w3, cx), F3);
       } else {
         d.text(lc, x0, F3);                                   // notfalls abgeschnitten
@@ -85,7 +85,7 @@ void App::drawOverview(Display& d, int page, uint32_t pageT0, uint32_t now) {
       }
       continue;
     }
-    if (showIcon) d.icon(s.cfg.icon.c_str(), x0);
+    if (showIcon) d.icon(s.iconName().c_str(), x0);
     if (cw < 3) continue;
     if (stale) {                                              // veraltet: gepunktete Linie
       for (int x = cx; x <= cr; x += 2) d.pixel(x, 4);

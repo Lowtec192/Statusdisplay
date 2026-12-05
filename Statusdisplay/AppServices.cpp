@@ -96,9 +96,13 @@ String App::setServices(const String& json, bool persist) {
     // vorhandene Werte uebernehmen, wenn der Dienst schon existierte
     for (auto& old : svc)
       if (old.cfg.key == st.cfg.key) {
-        st.hasV = old.hasV; st.v = old.v; st.t = old.t; st.s = old.s;
+        st.hasV = old.hasV; st.v = old.v; st.t = old.t; st.s = old.s; st.icon = old.icon;
         st.seen = old.seen; st.everSeen = old.everSeen;
       }
+    // neuer Dienst mit Quelle: vorhandenen Messwert gleich zeigen statt bis zum naechsten Wert "--"
+    if (st.cfg.src.length() && !st.everSeen)
+      for (auto& sv : sensorVals)
+        if (sv.type == st.cfg.src && sv.seen) { st.update(sv.value); st.seen = sv.t; }
     neu.push_back(st);
   }
   svc = neu;

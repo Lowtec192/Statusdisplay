@@ -43,6 +43,31 @@
  <div class="muted" id="oInfo" style="margin-top:8px"></div>
  <div class="tw"><table class="ed" id="oList" style="margin-top:6px"></table></div>
 </section>
+<section class="full noslave" id="vWx"><h2>Wetter (Open-Meteo)<label class="sw" title="Wetter regelmäßig abrufen"><span>aktiv</span><input type="checkbox" id="wOn" onchange="wxSave()"><i></i></label></h2>
+ <p class="muted" style="margin:0 0 8px">Wetter von <a href="https://open-meteo.com" target="_blank" rel="noopener" style="color:var(--acc)">open-meteo.com</a> – ohne Konto und Schlüssel.
+  Ort suchen und anklicken (oder Koordinaten eintragen). Danach im Dienste-Editor bei <b>Quelle</b> z. B. <code>wx_jetzt</code> wählen
+  (Temperatur + Wetterlage, das Icon wechselt mit dem Wetter) oder <code>wx_heute</code> (min..max und Regenwahrscheinlichkeit).</p>
+ <div class="row"><input type="text" id="wQ" placeholder="Ort suchen, z. B. Chemnitz" style="flex:1;min-width:200px;max-width:320px"><button onclick="wxFind()">Suchen</button>
+  <span class="muted">oder</span><input type="number" id="wLat" step="0.0001" placeholder="Breite" style="width:110px"><input type="number" id="wLon" step="0.0001" placeholder="Länge" style="width:110px">
+  <button onclick="wxSave({lat:+$('wLat').value,lon:+$('wLon').value,place:$('wQ').value.trim()||'Ort',enabled:true})">Übernehmen</button></div>
+ <div id="wHits" class="row" style="display:none"></div>
+ <div class="row"><label style="margin:0">Abruf alle <select id="wInt" style="width:auto" onchange="wxSave()"><option value="10">10 min</option><option value="15">15 min</option><option value="30">30 min</option><option value="60">60 min</option></select></label>
+  <button onclick="wxSave({action:'refresh'})">Jetzt abrufen</button></div>
+ <div class="muted" id="wInfo" style="margin-top:8px"></div>
+ <div class="tw"><table class="ed" id="wList" style="margin-top:6px"></table></div>
+</section>
+<section class="full noslave" id="vWaste"><h2>Müllabfuhr (Kalender)<label class="sw" title="Kalender laden und erinnern"><span>aktiv</span><input type="checkbox" id="mOn" onchange="muSave()"><i></i></label></h2>
+ <p class="muted" style="margin:0 0 8px">Link zum Abfuhrkalender deines Entsorgers (ICS/iCal, oft „Kalender abonnieren“ oder <code>webcal://…</code>).
+  Er wird einmal am Tag geladen. Am Vorabend erscheint ab der eingestellten Uhrzeit ein Prio-Text „Morgen: …“ mit Ton – bis zum Quittieren
+  (Anzeige-Seite, BOOT-Taste, REST/MQTT wie bei Störungen) oder bis Mitternacht. Quellen für Dienste: <code>muell_naechste</code>, <code>muell_tage</code> und je Art <code>muell_&lt;art&gt;</code>.</p>
+ <div class="row"><input type="text" id="mUrl" placeholder="https://… oder webcal://…" style="flex:1;min-width:260px" onchange="muSave()"></div>
+ <div class="row"><label style="margin:0">Erinnerung am Vorabend ab <input type="time" id="mRem" onchange="muSave()"></label>
+  <label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="mBeep" onchange="muSave()"> mit Ton</label>
+  <input type="text" id="mFil" placeholder="nur diese Arten, z. B. Gelb, Bio (leer = alle)" style="flex:1;min-width:200px;max-width:340px" onchange="muSave()">
+  <button onclick="muSave({action:'refresh'})">Jetzt laden</button><button onclick="muSave({action:'ack'})" id="mAck" style="display:none" class="p">Erinnerung quittieren</button></div>
+ <div class="muted" id="mInfo" style="margin-top:8px"></div>
+ <div class="tw"><table class="ed" id="mList" style="margin-top:6px"></table></div>
+</section>
 <section class="full noslave" id="vInbox"><h2>Empfangene Werte (MQTT / REST)<button onclick="inboxClear()" title="gemerkte Einträge bleiben" style="font-size:12px;padding:4px 10px;text-transform:none;letter-spacing:0">Liste leeren</button></h2>
  <p class="muted" style="margin:0 0 8px">Alles, was an <code id="ibTopic">statusdisplay/svc/&lt;Name&gt;</code> bzw. <code>/api/svc/&lt;Name&gt;</code> ankommt –
   auch Namen ohne passenden Dienst. Mit „+ als Dienst“ legst du ihn direkt an (Feinschliff dann im Dienste-Editor).
@@ -135,6 +160,53 @@ async function osmSave(extra){const box=$('oBox').value.trim();
   if(!j.ok){toast('openSenseMap: '+j.msg);if(!extra)$('oOn').checked=OSM?OSM.enabled:false}
   else toast(extra?'wird abgerufen …':'gespeichert')}catch(e){toast('Fehler beim Speichern')}
  loadOsm();setTimeout(loadOsm,4000)}
+// ---- Wetter
+let WX=null,WH=[];
+async function loadWx(){if(document.hidden&&WX)return;try{const j=await (await fetch('/api/weather')).json();WX=j;
+ $('wOn').checked=j.enabled;setSel('wInt',j.interval);
+ if(document.activeElement!==$('wLat')&&document.activeElement!==$('wLon')){$('wLat').value=j.lat!=null?j.lat:'';$('wLon').value=j.lon!=null?j.lon:''}
+ const p=[];if(j.place)p.push(`<b style="color:var(--txt)">${esc(j.place)}</b>`+(j.lat!=null?` (${j.lat.toFixed(3)}, ${j.lon.toFixed(3)})`:''));
+ if(j.busy)p.push('wird abgerufen …');else if(j.fetched_ago!=null)p.push('abgerufen vor '+dur(j.fetched_ago));
+ if(j.error)p.push(`<span style="color:var(--err)">${esc(j.error)}</span>`);
+ if(j.lat==null)p.push('Noch kein Ort eingetragen.');else if(!j.enabled)p.push('ausgeschaltet');
+ $('wInfo').innerHTML=p.join(' · ');
+ const n=j.now,f=(v,u,d=0)=>v==null?'–':(+v).toFixed(d)+' '+u;
+ $('wList').innerHTML=n?'<tr><th>jetzt</th><th>heute</th><th>Wind</th><th>Sonne</th></tr>'+
+  `<tr><td><b>${f(n.temp,'°C',1)}</b> ${esc(n.text)}<br><span class="muted">gefühlt ${f(n.feels,'°C',1)} · ${f(n.hum,'%')}</span></td>
+   <td>${f(n.min,'°',0)} .. ${f(n.max,'°C',0)} · ${esc(n.today_text||'')}<br><span class="muted">Regen ${n.rain_prob!=null?n.rain_prob+' %':'–'} · ${f(n.rain_mm,'mm',1)}</span></td>
+   <td>${f(n.wind,'km/h')}<br><span class="muted">Böen ${f(n.gust,'km/h')}</span></td><td>${esc(n.sunrise||'–')} – ${esc(n.sunset||'–')}</td></tr>`:''}catch(e){}}
+async function wxFind(){const q=$('wQ').value.trim();if(q.length<2){$('wQ').focus();return}
+ let r;try{r=await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=6&language=de&format=json&name='+encodeURIComponent(q))).json()}
+ catch(e){toast('Suche geht nicht (braucht Internet im Browser) – Koordinaten eintragen');return}
+ const R=r.results||[];$('wHits').style.display='flex';
+ WH=R.map(x=>({lat:+x.latitude.toFixed(4),lon:+x.longitude.toFixed(4),place:x.name}));
+ $('wHits').innerHTML=R.length?R.map((x,i)=>`<button onclick="wxPick(WH[${i}])">${esc(x.name)}<span class="muted">${esc([x.admin1,x.country_code].filter(Boolean).join(', '))}</span></button>`).join(''):'<span class="muted">nichts gefunden</span>'}
+function wxPick(o){$('wHits').style.display='none';$('wQ').value=o.place;wxSave({...o,enabled:true})}
+async function wxSave(extra){const b=extra||{enabled:$('wOn').checked,interval:+$('wInt').value};
+ try{const j=await (await fetch('/api/weather',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
+  if(!j.ok){toast('Wetter: '+j.msg);$('wOn').checked=WX?WX.enabled:false}else toast(b.action?'wird abgerufen …':'gespeichert')}catch(e){toast('Fehler beim Speichern')}
+ loadWx();setTimeout(loadWx,2500)}
+$('wQ').addEventListener('keydown',e=>{if(e.key==='Enter')wxFind()});
+// ---- Muellabfuhr
+let MU=null;
+async function loadMu(){if(document.hidden&&MU)return;try{const j=await (await fetch('/api/waste')).json();MU=j;
+ $('mOn').checked=j.enabled;$('mBeep').checked=j.beep;
+ for(const [id,k] of [['mUrl','url'],['mRem','remind'],['mFil','filter']])if(document.activeElement!==$(id))$(id).value=j[k]||'';
+ $('mAck').style.display=j.reminder?'':'none';
+ const p=[];if(j.reminder)p.push(`<b style="color:var(--acc)">${esc(j.reminder)}</b>`);
+ if(j.busy)p.push('wird geladen …');else if(j.fetched_ago!=null)p.push('geladen vor '+dur(j.fetched_ago));
+ if(j.error)p.push(`<span style="color:var(--err)">${esc(j.error)}</span>`);
+ if(!j.url)p.push('Noch kein Kalender eingetragen.');else if(!j.enabled)p.push('ausgeschaltet');
+ $('mInfo').innerHTML=p.join(' · ');
+ $('mList').innerHTML=j.next&&j.next.length?'<tr><th>Datum</th><th></th><th>Abfuhr</th></tr>'+j.next.map(x=>
+  `<tr><td>${x.date.split('-').reverse().join('.')}</td><td><b style="color:${x.when==='morgen'||x.when==='heute'?'var(--acc)':'var(--txt)'}">${esc(x.when||'')}</b></td><td>${esc(x.what)}</td></tr>`).join(''):
+  (j.enabled&&!j.error&&j.fetched_ago!=null?'<tr><td class="muted">keine Termine in den nächsten 60 Tagen</td></tr>':'')}catch(e){}}
+async function muSave(extra){const url=$('mUrl').value.trim();
+ if(!extra&&url&&!$('mOn').checked&&MU&&!MU.url)$('mOn').checked=true;   // erster Link: gleich einschalten
+ const b=extra||{enabled:$('mOn').checked,url,remind:$('mRem').value||'18:00',beep:$('mBeep').checked,filter:$('mFil').value.trim()};
+ try{const j=await (await fetch('/api/waste',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
+  if(!j.ok){toast('Müllabfuhr: '+j.msg);if(!extra)$('mOn').checked=MU?MU.enabled:false}else toast(b.action==='refresh'?'wird geladen …':b.action==='ack'?'quittiert':'gespeichert')}catch(e){toast('Fehler beim Speichern')}
+ loadMu();setTimeout(loadMu,4000)}
 // ---- Empfangene Werte (MQTT/REST)
 async function loadInbox(){if(document.hidden)return;try{const j=await (await fetch('/api/inbox')).json();
  if(cfg)$('ibTopic').textContent=cfg.mqtt_base+'/svc/<Name>';
@@ -218,6 +290,6 @@ document.querySelectorAll('#hRange button').forEach(b=>b.onclick=()=>{HR=b.datas
 ['hc1','hc2'].forEach((id,k)=>{const c=$(id);c.addEventListener('mousemove',e=>{hHover[k]=e.offsetX;hDraw()});c.addEventListener('mouseleave',()=>{hHover[k]=null;hDraw()})});
 addEventListener('resize',hDraw);hLoad();setInterval(hLoad,30000);
 vFaults();setInterval(vFaults,3000);
-role();refreshInfo();setInterval(refreshInfo,2000);envLoad();setInterval(envLoad,5000);loadSens();setInterval(loadSens,10000);loadOsm();setInterval(loadOsm,10000);loadKlip();setInterval(loadKlip,5000);loadInbox();setInterval(loadInbox,5000);
+role();refreshInfo();setInterval(refreshInfo,2000);envLoad();setInterval(envLoad,5000);loadSens();setInterval(loadSens,10000);loadOsm();setInterval(loadOsm,10000);loadWx();setInterval(loadWx,10000);loadMu();setInterval(loadMu,10000);loadKlip();setInterval(loadKlip,5000);loadInbox();setInterval(loadInbox,5000);
 </script>
 </body></html>

@@ -25,6 +25,16 @@
   <b id="tspv" style="min-width:86px;text-align:right;font-weight:500">–</b></div>
  <div id="prioBox"><b>Prio-Text aktiv</b><div id="prioList"></div></div>
 </section>
+<section id="secTimer" class="noslave"><h2>Timer</h2>
+ <div id="tmRun" style="display:none;align-items:center;gap:10px;flex-wrap:wrap">
+  <b id="tmBig" style="font-size:30px;font-variant-numeric:tabular-nums;letter-spacing:.02em">–</b><span class="muted" id="tmName"></span>
+  <span class="sp" style="flex:1"></span><button onclick="tmPost({add:60})" id="tmAdd">+1 min</button><button onclick="tmPost({action:'stop'})" id="tmStop">Stopp</button><button class="p" onclick="tmPost({action:'ack'})" id="tmAck" style="display:none">Quittieren</button></div>
+ <div id="tmNew">
+  <div class="seg" id="tmQuick"></div>
+  <div class="inrow" style="margin-top:8px"><input type="text" id="tmDur" placeholder="Dauer: 7, 4:30, 90s, 1h" style="max-width:170px"><input type="text" id="tmNm" placeholder="Name (optional)" maxlength="20"><button class="p" onclick="tmGo()">Start</button></div>
+ </div>
+ <p class="muted" style="margin:8px 0 0">Läuft auf denselben Displays wie der Prio-Text. Am Ende blinkt „Zeit um!“ und der Summer meldet sich, bis quittiert wird (höchstens 1 min). Auch per MQTT <code>cmd/timer</code> („10“, „90s“, „stop“) oder REST <code>/api/timer</code>.</p>
+</section>
 <section class="full" id="secSvc"><h2>Dienste<label class="sw" title="Übersicht im Auto-Wechsel zeigen"><span>aktiv</span><input type="checkbox" id="swSvc" onchange="cmd({services_on:this.checked})"><i></i></label></h2>
  <div id="svcview"><table id="svc"></table>
   <div class="row"><button onclick="editStart()">Bearbeiten</button>
@@ -83,6 +93,19 @@ function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';cle
 async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  const j=await r.json();toast(j.ok?'OK':('Fehler: '+(j.msg||r.status)));setTimeout(load,300)}catch(e){toast('Fehler: '+e)}}
 const cmd=b=>post('/api/cmd',b);
+// ---- Timer
+let TM=null,TMend=0;
+$('tmQuick').innerHTML=[1,3,5,10,15,30].map(m=>`<button onclick="tmPost({min:${m},name:$('tmNm').value.trim()})">${m} min</button>`).join('');
+async function tmPost(b){try{const r=await fetch('/api/timer',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});const j=await r.json();
+ if(!j.ok)toast('Timer: '+j.msg);setTimeout(load,200)}catch(e){toast('Fehler: '+e)}}
+function tmGo(){const v=$('tmDur').value.trim();if(!v){$('tmDur').focus();return}tmPost({time:v,name:$('tmNm').value.trim()});$('tmDur').value=''}
+$('tmDur').addEventListener('keydown',e=>{if(e.key==='Enter')tmGo()});
+function tmFmt(s){s=Math.max(0,Math.ceil(s));const h=Math.floor(s/3600),m=Math.floor(s/60)%60,x=s%60;return (h?h+':'+String(m).padStart(2,'0'):m)+':'+String(x).padStart(2,'0')}
+function tmShow(t){TM=t;const on=t&&(t.running||t.ringing);$('tmRun').style.display=on?'flex':'none';$('tmNew').style.display=on?'none':'';
+ if(!on)return;TMend=Date.now()+t.left*1000;$('tmName').textContent=t.name||'';
+ $('tmAck').style.display=t.ringing?'':'none';$('tmAdd').style.display=$('tmStop').style.display=t.ringing?'none':'';tmTick()}
+function tmTick(){if(!TM)return;$('tmBig').textContent=TM.ringing?'Zeit um!':tmFmt((TMend-Date.now())/1000);$('tmBig').style.color=TM.ringing?'var(--acc)':''}
+setInterval(tmTick,250);
 function sendText(){const t=$('tx').value.trim();if(!t)return;const p=$('tp').checked,z=$('tz').value;
  const b={text:t,prio:true,blink:$('tb').checked};if(z)b.zone=z;
  post('/api/text',p?b:{text:t});$('tx').value='';
@@ -122,6 +145,7 @@ $('ba').onchange=()=>cmd({brightness:$('ba').checked?-1:+$('br').value});
 const dur=s=>s==null?'–':s<60?s+' s':s<3600?Math.floor(s/60)+' min':Math.floor(s/3600)+' h';
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function render(){const s=st,a=s.app,r=s.rss;
+ tmShow(a.timer||null);
  $('hdr').innerHTML=`<span class="dot ${s.mqtt?'ok':'err'}"></span>MQTT ${s.mqtt?'ok':'getrennt'} · WLAN ${s.rssi} dBm · ${s.ip}`+
   ` · Laufzeit ${dur(s.uptime)} · Heap ${Math.round(s.heap/1024)} kB · v${s.version}`+
   (s.fw_new?` · <a href="/settings#system" style="color:var(--ok)" title="neue Firmware auf GitHub">Update ${esc(s.fw_new)}</a>`:'');
@@ -171,18 +195,22 @@ const SNAME={SDS_P1:'PM10',SDS_P2:'PM2,5',SPS30_P0:'PM1',SPS30_P1:'PM10',SPS30_P
  BME280_temperature:'Temperatur',BME280_humidity:'Luftfeuchte',BME280_pressure:'Luftdruck',SHT3X_temperature:'Temperatur',
  SHT3X_humidity:'Luftfeuchte',DHT22_temperature:'Temperatur',DHT22_humidity:'Luftfeuchte',signal:'WLAN-Signal',
  samples:'Messzyklen',min_micro:'min. Zykluszeit',max_micro:'max. Zykluszeit',interval:'Intervall'};
-let KLV=[];
+let KLV=[],WXV=[],MUV=[];
 function srcSelect(cur,i){const opt=(v,t)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`;
  let h=`<select style="width:190px" onchange="ed[${i}].src=this.value">`+opt('','MQTT / REST');
  if(RACK.length)h+='<optgroup label="Rack-Sensoren">'+RACK.map(v=>opt(v.type,v.label)).join('')+'</optgroup>';
  if(SENS.length)h+='<optgroup label="Feinstaubsensor">'+SENS.map(t=>opt(t,t+(SNAME[t]?' – '+SNAME[t]:''))).join('')+'</optgroup>';
  if(OSMV.length)h+='<optgroup label="openSenseMap">'+OSMV.map(v=>opt(v.type,v.label.replace(/^openSenseMap – /,''))).join('')+'</optgroup>';
  if(KLV.length)h+='<optgroup label="3D-Drucker (Klipper)">'+KLV.map(v=>opt(v.type,v.label)).join('')+'</optgroup>';
- if(cur&&!SENS.includes(cur)&&!RACK.some(v=>v.type===cur)&&!OSMV.some(v=>v.type===cur)&&!KLV.some(v=>v.type===cur))h+=`<optgroup label="eingestellt">${opt(cur,cur+' (nicht empfangen)')}</optgroup>`;
+ if(WXV.length)h+='<optgroup label="Wetter">'+WXV.map(v=>opt(v.type,v.label.replace(/^.*? – /,''))).join('')+'</optgroup>';
+ if(MUV.length)h+='<optgroup label="Müllabfuhr">'+MUV.map(v=>opt(v.type,v.label.replace(/^Müllabfuhr – /,''))).join('')+'</optgroup>';
+ const all=[...RACK,...OSMV,...KLV,...WXV,...MUV];
+ if(cur&&!SENS.includes(cur)&&!all.some(v=>v.type===cur))h+=`<optgroup label="eingestellt">${opt(cur,cur+' (nicht empfangen)')}</optgroup>`;
  return h+'</select>'}
 async function editStart(){const j=await loadIcons();if(!j)return;
  edP=(j.pages||[]).map(p=>({...p}));while(edP.length<MAXP)edP.push({name:'',on:true});edSec=j.page_sec||15;edTit=j.page_titles!==false;edSep=j.separator??1;edAl=j.align??1;
- try{const v=(await (await fetch('/api/sensor')).json()).values;SENS=v.filter(x=>!x.label).map(x=>x.type);RACK=v.filter(x=>x.label&&!x.type.startsWith('osm_')&&!x.type.startsWith('kl_'));OSMV=v.filter(x=>x.type.startsWith('osm_'));KLV=v.filter(x=>x.type.startsWith('kl_'))}catch(e){SENS=[];RACK=[];OSMV=[];KLV=[]}ed=j.services.map(x=>({...x}));$('svcview').style.display='none';$('svced').style.display='block';$('svcFoot').style.display='';drawEd()}
+ try{const v=(await (await fetch('/api/sensor')).json()).values;SENS=v.filter(x=>!x.label).map(x=>x.type);const pre=['osm_','kl_','wx_','muell_'];RACK=v.filter(x=>x.label&&!pre.some(p=>x.type.startsWith(p)));OSMV=v.filter(x=>x.type.startsWith('osm_'));KLV=v.filter(x=>x.type.startsWith('kl_'));
+  WXV=v.filter(x=>x.type.startsWith('wx_'));MUV=v.filter(x=>x.type.startsWith('muell_'))}catch(e){SENS=[];RACK=[];OSMV=[];KLV=[];WXV=[];MUV=[]}ed=j.services.map(x=>({...x}));$('svcview').style.display='none';$('svced').style.display='block';$('svcFoot').style.display='';drawEd()}
 function editEnd(){ed=null;clearTimeout(AS.secSvc.t);AS.secSvc.pend=0;$('svced').style.display='none';$('svcFoot').style.display='none';$('svcview').style.display='block'}
 function drawEd(){const names=Object.keys(ICONS);
  let h='<div class="tw"><table class="ed"><tr><th></th><th>Name</th><th>Icon</th><th>Typ</th><th>Seite</th><th>min / Einheit</th><th>max / Stellen</th><th>Timeout s</th><th title="leer = Werte kommen per MQTT/REST">Quelle</th><th></th></tr>';

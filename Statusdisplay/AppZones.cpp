@@ -24,7 +24,7 @@ bool App::zoneIn(const std::vector<String>& list, size_t i) const {
 bool App::setupActive() const { return net.apActive() && !net.everConnected(); }
 
 bool App::zonePrioActive(size_t i) const {
-  return (prioActive() && zoneIn(prioZones, i)) || ownPrio.count(zones[i].id) > 0;
+  return ((prioActive() || timerActive()) && zoneIn(prioZones, i)) || ownPrio.count(zones[i].id) > 0;
 }
 
 bool App::covered(size_t i) const {
@@ -287,6 +287,16 @@ void App::drawZone(size_t i, uint32_t now) {
   // Geruchsalarm vor eigenem Prio-Text des Displays vor gemeinsamem Prio-Text; alle verdraengen den Rest
   if (alarmText.length() && zoneIn(prioZones, i)) {
     drawLoop(z, alarmText, alarmW, alarmT0, now, true);
+    return;
+  }
+  // Kurzzeit-Timer: vom Benutzer gestartet und kurz -> vor den Prio-Texten
+  if (timerActive() && zoneIn(prioZones, i)) {
+    if (!z.force && (int32_t)(now - z.redrawT) < 0) return;
+    z.force = false;
+    z.redrawT = now + 200;
+    z.out.text = false;
+    d.clear();
+    drawTimer(d, now);
     return;
   }
   auto op = ownPrio.find(z.id);

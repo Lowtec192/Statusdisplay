@@ -437,6 +437,54 @@ Sensornamen, bleiben die Dienste also zugeordnet. Übernommen wird nur eine **ne
 max. Alter ist. Sendet die Box nicht mehr, kommt nichts nach, und ein Dienst mit Timeout (z. B. 3600 s) zeigt
 „veraltet“ wie bei jedem anderen Ausfall. Der Abruf läuft im Hintergrund per HTTPS und nie gleichzeitig mit den RSS-Feeds.
 
+## Wetter (Open-Meteo)
+
+Aktuelles Wetter und die Werte für heute von [open-meteo.com](https://open-meteo.com) – ohne Konto und Schlüssel
+(nur am Master bzw. Einzelgerät). **Werte** → **Wetter**: Ort suchen und anklicken (die Suche macht dein Browser bei
+Open-Meteo) oder Breite/Länge eintragen. Abruf alle 10–60 min (Standard 15) per HTTP ohne TLS, die Antwort ist ~1 kB.
+
+Daraus werden Quellen für Dienste:
+
+| Quelle | Inhalt |
+|---|---|
+| `wx_jetzt` | „3° leichter Regen“ – Text mit **wechselndem Icon** (Sonne, Mond, Wolke, Sonne+Wolke, Regen, Schnee, Nebel, Gewitter) |
+| `wx_heute` | „-1..5° 80%“ – min..max und Regenwahrscheinlichkeit, Icon nach dem Tageswetter |
+| `wx_lage` | nur die Wetterlage als Text mit Icon |
+| `wx_temp`, `wx_gefuehlt`, `wx_feuchte`, `wx_wind`, `wx_boeen` | Zahlen (°C, %, km/h) – auch für Balken |
+| `wx_max`, `wx_min`, `wx_regen` (%), `wx_regen_mm` | heute |
+| `wx_sonnenaufgang`, `wx_sonnenuntergang` | „07:51“ |
+
+Am besten einen Dienst vom Typ **Text** mit Quelle `wx_jetzt` anlegen – das Icon des Dienstes wird dann durch das
+Wetter-Icon ersetzt. Das geht allgemein: Ein Wert `{"t":"…","i":"rain"}` (MQTT/REST) wechselt das Icon eines Dienstes.
+
+## Müllabfuhr (Kalender)
+
+Ab Werk aus. Die meisten Entsorger bieten ihren Abfuhrkalender als Link an („Kalender abonnieren“, ICS/iCal,
+oft `webcal://…`). **Werte** → **Müllabfuhr**: Link einfügen – beim ersten Mal schaltet es sich ein. Der Kalender wird
+nach dem Start und dann einmal am Tag (nach 3 Uhr) geladen und zeilenweise gelesen; gemerkt werden nur die Termine der
+nächsten 60 Tage. Wiederholungen im Kalender (täglich/wöchentlich/monatlich, mit Intervall, Anzahl, Enddatum und
+Ausnahmen) werden verstanden. Mit **„nur diese Arten“** (z. B. `Gelb, Bio`) lässt du Schadstoffmobil & Co. weg.
+
+- **Erinnerung am Vorabend**: ab der eingestellten Uhrzeit (Standard 18:00) erscheint ein Prio-Text
+  „Morgen: Gelbe Tonne“ und der Summer spielt einmal „info“ (abschaltbar). Er bleibt stehen, bis quittiert wird –
+  wie eine Störung: Anzeige-Seite, **BOOT-Taste** kurz drücken, MQTT `cmd/beep` = `ack`, REST `/api/beep?ack=1`
+  oder `/api/waste {"action":"ack"}` – spätestens um Mitternacht ist er weg. Läuft gerade schon ein anderer
+  Prio-Text, wird er nicht überschrieben; die Erinnerung kommt dann dreimal als Lauftext.
+- **Quellen**: `muell_naechste` („Gelbe Tonne morgen“ mit Tonnen-Icon), `muell_tage` (Zahl) und je Art
+  `muell_<art>` („morgen“, „Di“, „18.12.“), z. B. `muell_gelbe_tonne`.
+
+## Kurzzeit-Timer
+
+Ein Küchenwecker auf der Anzeige-Seite (**Timer**: 1/3/5/10/15/30 min oder eine eigene Dauer wie `4:30`, `90s`,
+`1h`, dazu ein Name). Der Timer läuft auf denselben Displays wie der Prio-Text – mit Sanduhr, Name und Restzeit – und
+hat dort Vorrang vor Prio-Texten (nur der Geruchsalarm steht darüber). Am Ende blinkt „Zeit um!“ (bzw. „Tee!“) und der
+Summer spielt alle 10 s „ok“, bis quittiert wird (Anzeige-Seite, BOOT-Taste, MQTT/REST wie bei Störungen), höchstens
+eine Minute lang. Auch nachts, wenn sonst „stumm bei dunklem Display“ gilt – den Timer hast du ja selbst gestellt.
+
+MQTT `cmd/timer`: `10` (Zahl = Minuten), `90s`, `5m`, `1h30m`, `4:30`, `stop`, `ack` oder JSON wie bei REST.
+REST `POST /api/timer`: `{"min":10,"name":"Tee"}`, `{"sec":90}`, `{"time":"4:30"}`, `{"add":60}` (verlängern),
+`{"action":"stop"}`, `{"action":"ack"}`; für einfache Skripte auch `GET /api/timer?start=10m&name=Tee`.
+
 ## Empfangene Werte
 
 **Werte** → **Empfangene Werte (MQTT / REST)** listet alles, was an `…/svc/<Name>` bzw. `/api/svc/<Name>` ankommt,
@@ -478,6 +526,9 @@ ioBroker oder Shortcuts gleichermaßen. `1/0`, `true/false`, `on/off` werden als
 | `POST /api/airrohr` | Messwerte vom Feinstaubsensor (siehe oben) |
 | `GET /api/sensor` | zuletzt empfangene Sensorwerte |
 | `GET/POST /api/osm` | openSenseMap: `{"enabled":true,"box":"<ID oder Link>","interval":5,"max_age":60}`, `{"action":"refresh"}` holt sofort |
+| `GET/POST /api/weather` | Wetter: `{"enabled":true,"lat":50.83,"lon":12.92,"place":"Chemnitz","interval":15}`, `{"action":"refresh"}` |
+| `GET/POST /api/waste` | Müllabfuhr: `{"enabled":true,"url":"https://…","remind":"18:00","beep":true,"filter":"Gelb, Bio"}`, `{"action":"refresh"}`, `{"action":"ack"}` |
+| `GET/POST /api/timer` | Kurzzeit-Timer: `{"min":10,"name":"Tee"}`, `{"time":"4:30"}`, `{"add":60}`, `{"action":"stop"\|"ack"}`; `GET ?start=10m` |
 | `GET /api/inbox` | zuletzt per MQTT/REST empfangene svc-Werte (`POST` leert) |
 
 Fertige Beispiele mit deinem Gerätenamen und Schlüssel stehen auf der Einstellungsseite.
@@ -524,6 +575,10 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `History.h/.cpp` | Verlauf CPU-Last, Temperatur, WLAN-Signal, freier Speicher (2 h je Minute, 24 h je 5 min, nur RAM) für Werte → Verlauf |
 | `OnlineUpdate.h/.cpp` | Online-Update aus den GitHub-Releases (prüfen, laden, SHA-256), auch für Slaves mit anderem Chip |
 | `GithubCerts.h` | Root-Zertifikate für github.com / release-assets.githubusercontent.com |
+| `Weather.h/.cpp` | Wetter von Open-Meteo, Quellen `wx_*` mit wechselndem Icon |
+| `Waste.h/.cpp` | Müllabfuhr: ICS-Kalender zeilenweise lesen (RRULE, EXDATE), Quellen `muell_*`, Erinnerung am Vorabend |
+| `Fetch.h/.cpp` | HTTP(S)-Abruf im Hintergrund-Task (Weiterleitungen, webcal://) für Wetter und Müllkalender |
+| `AppTimer.cpp` | … Kurzzeit-Timer: Dauer lesen, Anzeige, Klingeln |
 | `OpenSenseMap.h/.cpp` | Messwerte einer senseBox von openSenseMap.org, Abruf im Hintergrund-Task |
 | `Web.h/.cpp` | Web-Server, REST-API (mit API-Schlüssel, CORS), Browser-Update, ArduinoOTA |
 | `WebAssets.h` | Bedienoberfläche gzip-gepackt, **erzeugt** aus `web/` (siehe unten) |
@@ -532,7 +587,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 ## Für Entwickler: Host-Tests
 
 Der Ordner `tests/` baut die Firmware für den PC (g++ mit AddressSanitizer/UndefinedBehaviorSanitizer) gegen
-Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 25 Testreihen laufen – vom RSS-Parser bis zum
+Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 27 Testreihen laufen – vom RSS-Parser bis zum
 kompletten Verbund aus Master und zwei Slaves. Voraussetzung: Linux oder WSL mit g++, git und `timeout`.
 
 ```
@@ -651,7 +706,8 @@ Jede Seite teilt sich die 96 px selbst auf. Mit 2–3 Diensten pro Seite passen 
 | `cmd/enable` | `{"services":true,"text":false,"rss":true}` | Schalter „aktiv“ (gespeichert) |
 | `cmd/services` | JSON-Liste der Dienste | Dienste ersetzen (im Flash gespeichert) |
 | `cmd/scenes` | JSON wie `POST /api/scenes` | Verbund: Szenen-Tabelle setzen (Master, gespeichert) |
-| `cmd/beep` | `ack` / `info` / `ok` / `fehler` / `stoerung` / `alarm` | Störung quittieren bzw. Ton ausgeben |
+| `cmd/beep` | `ack` / `info` / `ok` / `fehler` / `stoerung` / `alarm` | Störung quittieren (auch Timer und Müll-Erinnerung) bzw. Ton ausgeben |
+| `cmd/timer` | `10` / `90s` / `4:30` / `stop` / `ack` | **Kurzzeit-Timer** starten (Zahl = Minuten), anhalten, Klingeln beenden |
 | `status` | `online`/`offline` (LWT, retained) | vom Display |
 | `info` | JSON mit IP und Hostname | vom Display |
 | `rss/state` | `{"ok":true,"count":8,"error":"","feeds":[…]}` (retained) | vom Display |
