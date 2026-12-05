@@ -17,6 +17,7 @@
 #include "OnlineUpdate.h"
 #include "History.h"
 #include "Klipper.h"
+#include "Backup.h"
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
 #include <Preferences.h>
@@ -95,7 +96,7 @@ void WebUi::loop() {
     if (!net.wifiOk() && !net.apActive()) return;   // auch im Setup-Hotspot erreichbar
     startServer();
   }
-  if (restartAt && (int32_t)(millis() - restartAt) >= 0) ESP.restart();
+  if (restartAt && (int32_t)(millis() - restartAt) >= 0) { restartAt = 0; ESP.restart(); }
   if (settings.otaOn) ArduinoOTA.handle();
   server.handleClient();
   health(millis());
@@ -176,10 +177,16 @@ void WebUi::health(uint32_t now) {
   } else {
     sockBad = 0;
   }
-  // 2) Speicher so zerstueckelt, dass Antworten nicht mehr passen?
+  // 2) Speicherwaechter: zu wenig frei oder so zerstueckelt, dass Antworten nicht mehr passen?
+  //    Erst wenn es eine Minute lang so bleibt (kurze Spitzen beim TLS-Handshake sind normal).
   uint32_t block = heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
-  if (block < 8000) {
-    if (++memBad >= 6) restartWith("Speicher zu knapp/zerstueckelt");
+  uint32_t freeH = ESP.getFreeHeap();
+  if (block < MEM_GUARD_BLOCK || freeH < MEM_GUARD_FREE) {
+    if (++memBad >= 6) {
+      static char why[64];
+      snprintf(why, sizeof why, "Speicherwaechter: frei %u kB, groesster Block %u kB", (unsigned)(freeH / 1024), (unsigned)(block / 1024));
+      restartWith(why, !d.isOn());
+    }
   } else {
     memBad = 0;
   }
@@ -575,6 +582,27 @@ void WebUi::startServer() {
       reply(!err.length(), err);
     }
   });
+  // Sicherung aller Einstellungen als Datei (enthaelt Passwoerter!)
+  server.on("/api/backup", HTTP_GET, [this]() {
+    if (!auth()) return;
+    String s = backupJson();
+    String name = String("statusdisplay-") + settings.host + ".json";
+    server.sendHeader("Content-Disposition", ("attachment; filename=\"" + name + "\"").c_str());
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", s);
+  });
+  // Wiederherstellen: {"backup":{...},"net":false,"link":false} -> danach Neustart
+  server.on("/api/restore", HTTP_POST, [this]() {
+    if (!auth()) return;
+    JsonDocument doc;
+    if (!bodyJson(server, doc)) { reply(false, "kein JSON"); return; }
+    JsonVariantConst b = doc["backup"].isNull() ? doc.as<JsonVariantConst>() : doc["backup"].as<JsonVariantConst>();
+    String report;
+    String err = backupRestore(b, doc["net"] | false, doc["link"] | false, report);
+    if (err.length()) { reply(false, err); return; }
+    reply(true, report + " Neustart ...");
+    restartAt = millis() + 1000;
+  });
   server.on("/api/apikey", HTTP_POST, [this]() {
     if (!auth()) return;
     JsonDocument doc;
@@ -721,6 +749,10 @@ void WebUi::handleStatus() {
   doc["heap_block"] = (uint32_t)heap_caps_get_largest_free_block(MALLOC_CAP_8BIT);
   doc["role"] = verbund.role == ROLE_MASTER ? "master" : verbund.role == ROLE_SLAVE ? "slave" : "solo";
   doc["serial"] = verbund.serial;
+  doc["board"] = BOARD_NAME;
+  doc["load"] = roundf(g_loopLoad * 10) / 10;         // Last der Hauptschleife in %
+  doc["fps"] = roundf(g_fps * 10) / 10;
+  doc["scroll_ms"] = app.scrollMs;                     // Lauftext-Tempo (ms pro Pixel)
   {
     JsonDocument a;
     app.stateJson(a.to<JsonObject>());
@@ -768,6 +800,16 @@ void WebUi::handleStatus() {
       o["serial"] = verbund.serial;
       for (const char* k : {"chip", "temp", "hum", "press", "gas"})
         if (!r[k].isNull()) o[k] = r[k];
+    }
+  }
+  if (verbund.role != ROLE_SLAVE && klip.printers.size()) {   // Klipper-Drucker (fuer ioBroker & Co.)
+    JsonDocument k;
+    klip.stateJson(k.to<JsonObject>(), now);
+    JsonArray ka = doc["klipper"].to<JsonArray>();
+    for (JsonObject x : k["printers"].as<JsonArray>()) {
+      JsonObject o = ka.add<JsonObject>();
+      for (const char* f : {"name", "reachable", "state", "state_text", "file", "progress", "remain", "nozzle", "nozzle_target", "bed", "bed_target", "layer", "layers", "error"})
+        if (!x[f].isNull()) o[f] = x[f];
     }
   }
   JsonArray sl = doc["slaves"].to<JsonArray>();
@@ -983,6 +1025,8 @@ void WebUi::handleApiIndex() {
     {"POST /api/rss_refresh", "RSS sofort laden"},
     {"GET|POST /api/schedule", "Helligkeit/Zeitplan"},
     {"GET|POST /api/settings", "WLAN/MQTT (POST startet neu, mit \"restart\":false nicht)"},
+    {"GET /api/backup", "alle Einstellungen als JSON-Datei (enthaelt Passwoerter)"},
+    {"POST /api/restore", "Sicherung einspielen: {\"backup\":{...},\"net\":false,\"link\":false} -> Neustart"},
     {"POST /api/reboot", "Neustart"},
     {"POST /update", "Firmware hochladen (multipart)"},
   };

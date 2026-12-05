@@ -112,6 +112,9 @@ void Settings::sysJson(JsonObject o) const {
   snprintf(t, sizeof t, "%02d:%02d", dailyMin / 60, dailyMin % 60);
   o["daily_at"] = t;
   o["daily_dark"] = dailyDark;
+  JsonObject g = o["mem_guard"].to<JsonObject>();    // nur zur Anzeige
+  g["free"] = MEM_GUARD_FREE;
+  g["block"] = MEM_GUARD_BLOCK;
 }
 
 String Settings::sysFromJson(JsonVariantConst d) {

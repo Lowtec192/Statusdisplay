@@ -91,10 +91,11 @@ Oben rechts wechseln drei Symbole zwischen den Seiten: **Anzeige** (Bildschirm),
 **Werte** (nur anschauen): Systeminfo, die sich alle 2 s aktualisiert (CPU-Temperatur, Last der Hauptschleife, freier
 Heap, WLAN usw.), Rack-Sensoren, Feinstaubsensor, openSenseMap und Empfangene Werte (MQTT/REST, mit 📌 und „+ als Dienst“).
 
-**Einstellungen** in Reitern: **Netzwerk** (WLAN mit Netzsuche, MQTT), **Hardware** (Module, Ausrichtung, LED-Farbe, Helligkeitsausgleich, Summer,
-Rack-Sensor/Geruchsalarm, Beeper), **Verbund**, **Slaves** (nur am Master), **Zeitplan** (Helligkeit; die gerade greifende Regel ist farbig markiert), **Icons**,
+**Einstellungen** in Reitern: **Netzwerk** (WLAN mit Netzsuche, MQTT), **Hardware** (gegliedert in Anzeige, Helligkeit & Farbe, Summer und Pins –
+Hilfetexte hinter dem ⓘ, ↻ = wirkt nach Neustart; in den Pin-Listen steht bei belegten Pins, wofür sie benutzt
+werden, und sie sind gesperrt; dazu Rack-Sensor/Geruchsalarm, Beeper), **Verbund**, **Slaves** (nur am Master), **Zeitplan** (Helligkeit; die gerade greifende Regel ist farbig markiert), **Icons**,
 **Sicherheit** (Web-Login, REST-API-Schlüssel) und **System** (Firmware mit OTA an/aus und OTA-Passwort, täglicher Neustart, Neustart,
-zurücksetzen, Oberfläche). Der Reiter steht in der Adresse (z. B. `/settings#sicherheit`), so landest du nach dem Neuladen wieder dort.
+zurücksetzen, Sichern & Wiederherstellen, Oberfläche). Der Reiter steht in der Adresse (z. B. `/settings#sicherheit`), so landest du nach dem Neuladen wieder dort.
 **Hintergrundbild** (System → Oberfläche, ab Werk aus): zufällige Fotos von [picsum.photos](https://picsum.photos/) hinter
 allen Seiten, abgedunkelt, damit alles lesbar bleibt. Einstellbar: neues Bild bei jedem Seitenaufruf, stündlich oder
 täglich (dann auf allen Seiten und Geräten dasselbe), Unschärfe, schwarz-weiß, **Transparenz** (0 % = Bild nur zu ahnen,
@@ -334,14 +335,18 @@ Alle 10 s prüft das Gerät, ob noch Netzwerk-Sockets frei sind und ob der Speic
 
 - **Keine Sockets mehr frei** (der Webserver nimmt dann keine Verbindungen mehr an): nach 30 s wird der Webserver neu
   gestartet, hilft das nicht, nach weiteren 60 s das ganze Gerät.
-- **Speicher zu knapp oder zu zerstückelt** (größter freier Block unter 8 kB, 1 min lang): Neustart.
+- **Speicherwächter**: Sind 1 min lang weniger als 24 kB frei oder ist der größte freie Block kleiner als 10 kB,
+  startet das Gerät neu. Der Grund mit den Zahlen („Speicherwaechter: frei 18 kB, groesster Block 7 kB“) steht danach
+  unter Werte. Kurze Spitzen (z. B. beim HTTPS-Abruf) lösen nichts aus. Die Grenzen stehen in `config.h`
+  (`MEM_GUARD_FREE`, `MEM_GUARD_BLOCK`).
 
-Zusätzlich startet das Gerät ab Werk **jeden Tag um 04:00 neu**, aber nur, wenn das Display laut Zeitplan gerade aus ist
-(Einstellungen → **System**: an/aus, Uhrzeit, „nur wenn das Display aus ist“). Am besten eine Zeit wählen, in der das
-Display ohnehin dunkel ist. Einstellungen und Prio-Text bleiben erhalten. Nach so einem nächtlichen Neustart bleibt das Display dunkel
-(kein „Hallo!“), bis die Uhrzeit wieder bekannt ist und der Zeitplan entscheidet.
+Ein **täglicher Neustart** lässt sich zusätzlich einschalten (Einstellungen → **System**: an/aus, Uhrzeit, „nur wenn
+das Display aus ist“). Seit 3.29 ist er ab Werk aus – der Speicherwächter startet nur dann neu, wenn es wirklich
+nötig ist. Wer ihn trotzdem nutzt: eine Zeit wählen, in der das Display laut Zeitplan dunkel ist. Nach so einem
+nächtlichen Neustart bleibt das Display dunkel (kein „Hallo!“), bis die Uhrzeit wieder bekannt ist und der Zeitplan
+entscheidet.
 
-**Im Verbund** hat jedes Gerät seine eigene Einstellung (ab Werk alle 04:00, nur bei dunklem Display). Slaves sind
+**Im Verbund** hat jedes Gerät seine eigene Einstellung. Slaves sind
 „dunkel“, wenn der Master sie ausgeschaltet hat, also starten nachts alle gleichzeitig neu. Ein Slave bleibt danach
 dunkel (statt „SLAVE … - warte“), bis der Master sich meldet, höchstens 60 s. Startet nur der Master neu, gehen die
 Slaves nach 8 s ohne Funk aus (nachts sind sie es ohnehin) und machen weiter, sobald er wieder da ist. Kopplung,
@@ -351,6 +356,19 @@ Szenen und Namen stehen im Flash und überstehen jeden Neustart. Die Störung �
 Der Grund steht danach unter **Werte → System → „Letzter Start“**. Dort siehst du auch belegte Sockets, den größten
 freien Speicherblock und die Zahl der HTTP-Anfragen seit dem Start. Dieselben Werte gehen jede Minute per MQTT an
 `statusdisplay/diag` (retained). Wer sie in ioBroker mitschreibt, sieht ein schleichendes Leck über Tage.
+
+## Sichern & Wiederherstellen
+
+Einstellungen → **System → Sichern & Wiederherstellen** lädt alle Einstellungen als eine JSON-Datei herunter
+(`GET /api/backup`): Dienste, Icons, Szenen, Zeitplan, Hardware, MQTT, RSS, Klipper, Melodien, Zugang … – also auch
+**Passwörter im Klartext**. Die Datei gut aufheben und nicht weitergeben.
+
+Beim Wiederherstellen (`POST /api/restore`) wird jeder Bereich aus der Datei erst geleert und dann genau so
+beschrieben, danach startet das Gerät neu. WLAN und die Verbund-Kopplung werden nur übernommen, wenn der Haken
+gesetzt ist – so lässt sich ein zweites Display mit denselben Diensten einrichten, ohne dass es dem ersten seine
+Rolle wegnimmt. Kommt die Sicherung von einem anderen Board (XIAO ESP32-C6 ↔ ESP32-S3), werden die Pins über die
+Beschriftung D0…D10 umgerechnet; ein Pin ohne Gegenstück fällt auf die Standardbelegung zurück (steht in der Meldung).
+Das Fehlerprotokoll (letzter Neustart-Grund) gehört zum Gerät und wird nicht gesichert.
 
 ## Icons
 
@@ -484,6 +502,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | Datei | Inhalt |
 |---|---|
 | `config.h` | **alle Einstellungen**, Dienste nur als Werkseinstellung |
+| `Backup.h/.cpp` | Einstellungen sichern/wiederherstellen (alle NVS-Bereiche, Pins zwischen Boards umrechnen) |
 | `Board.h` | Board-Profile XIAO ESP32-C6/-S3 (Auswahl nach Chip): Pins mit Beschriftung D0…D10, Standardbelegung, UART, Antenne |
 | `Statusdisplay.ino` | setup/loop, Testbild |
 | `Display.h/.cpp` | MAX7219-Treiber, Pixelpuffer, Text (UTF-8) und Icons |

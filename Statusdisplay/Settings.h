@@ -15,8 +15,8 @@ struct Settings {
   String webUser, webPass;   // Web-UI + REST-API (Basic Auth); webPass >= 8 Zeichen = auch Setup-Hotspot
   String otaPass;            // Upload aus der Arduino IDE (leer = ohne)
   bool otaOn = true;         // Upload aus der Arduino IDE ueberhaupt erlauben (OTA)
-  // Taeglicher Neustart (Bereich "sys") - haelt das Geraet ueber Wochen frisch
-  bool dailyOn = true;
+  // Taeglicher Neustart (Bereich "sys") - seit 3.29 aus: der Speicherwaechter startet nur bei Bedarf neu
+  bool dailyOn = false;
   int16_t dailyMin = 4 * 60; // Uhrzeit in Minuten nach Mitternacht
   bool dailyDark = true;     // nur, wenn das Display gerade aus ist (Zeitplan)
   // Web-Oberflaeche (Bereich "ui"): zufaelliges Hintergrundbild von picsum.photos, laedt der Browser

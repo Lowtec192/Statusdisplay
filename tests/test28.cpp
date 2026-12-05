@@ -128,6 +128,11 @@ int main() {
   JsonObject p0 = k["printers"][0];
   CHECK(p0["state"] == "printing" && p0["progress"] == 25 && p0["remain"] == "1:00 h" && p0["nozzle"] == 214.6f && p0["layer"] == 12 && p0["key"] == "********",
         "Status: druckt 25 %, Rest 1:00 h, Duese, Schicht; Key nicht im Klartext");
+  { JsonDocument st; deserializeJson(st, req("/api/status", HTTP_GET, ""));
+    CHECK(st["klipper"][0]["name"] == "AM8" && st["klipper"][0]["progress"] == 25 && st["klipper"][0]["remain"] == "1:00 h" &&
+          st["klipper"][0]["key"].isNull() && st["klipper"][0]["host"].isNull(), "/api/status: Drucker fuer ioBroker (ohne Host/Key)");
+    CHECK(st["scroll_ms"].is<int>() && st["board"] == "XIAO ESP32-C6" && !st["load"].isNull() && !st["fps"].isNull(),
+          "/api/status: Tempo, Board, Last, fps"); }
   JsonDocument sv; deserializeJson(sv, req("/api/sensor", HTTP_GET, ""));
   std::string svs; serializeJson(sv, svs);
   CHECK(svs.find("\"kl_am8\"") != std::string::npos && svs.find("kl_am8_duese") != std::string::npos && svs.find("kl_am8_rest") != std::string::npos,

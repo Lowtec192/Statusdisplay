@@ -227,12 +227,26 @@ int main() {
     // Speicher zerstueckelt
     ESP.restarted = false; g_largestBlock = 5000;
     runK(65000);
-    CHECK(ESP.restarted && g_nvs["diag/why"].find("Speicher") == 0, "Speicher zerstueckelt: Neustart mit Grund");
+    CHECK(ESP.restarted && g_nvs["diag/why"].find("Speicherwaechter: frei 229 kB, groesster Block 4 kB") == 0, "Speicher zerstueckelt: Neustart mit Grund und Zahlen");
     g_largestBlock = 90000;
+    runK(15000);                                     // (Attrappe: nach dem "Neustart" laeuft es weiter)
+    // kurz knapp (TLS-Handshake o. ae.) -> kein Neustart; eine Minute zu wenig frei -> Neustart
+    ESP.restarted = false; g_freeHeap = 20000;
+    runK(30000);
+    g_freeHeap = 234567;
+    runK(30000);
+    CHECK(!ESP.restarted, "Speicher 30 s knapp, dann wieder gut: kein Neustart");
+    g_freeHeap = 20000;
+    runK(65000);
+    CHECK(ESP.restarted && g_nvs["diag/why"].find("Speicherwaechter: frei 19 kB") == 0, "eine Minute < 24 kB frei: Neustart");
+    g_freeHeap = 234567;
   }
   // ---- taeglicher Neustart
   {
-    std::cout << "GET /api/sys: " << req("/api/sys", HTTP_GET, "") << "\n";
+    std::string sy = req("/api/sys", HTTP_GET, "");
+    std::cout << "GET /api/sys: " << sy << "\n";
+    CHECK(sy.find("\"daily_on\":false") != std::string::npos && sy.find("\"mem_guard\":{\"free\":24576,\"block\":10240}") != std::string::npos,
+          "taeglicher Neustart ab Werk aus, Speicherwaechter-Grenzen in /api/sys");
     std::cout << req("/api/sys", HTTP_POST, R"({"daily_at":"25:00"})") << "\n";
     struct tm t; CHECK(localNow(t), "Uhrzeit gueltig");
     char at[6]; snprintf(at, 6, "%02d:%02d", t.tm_hour, (t.tm_min + 1) % 60);   // naechste Minute

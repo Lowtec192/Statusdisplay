@@ -13,6 +13,7 @@ std::map<std::string, FakeResp> g_http;
 std::map<std::string, std::string> g_httpHdr;
 std::map<std::string, int> g_httpGets;
 std::map<std::string, std::string> g_nvs;
+std::map<std::string, uint8_t> g_nvsType;
 #include "esp_now.h"
 std::vector<AirPkt> g_air;
 uint8_t g_nowSelf[6] = {0x24, 0x58, 0x7C, 0xA1, 0xB2, 0xC3};
@@ -24,6 +25,7 @@ bool g_nowFail = false;
 std::string g_flashImage;
 int g_bootPin = 1;
 size_t g_largestBlock = 90000;
+uint32_t g_freeHeap = 234567;
 std::vector<ToneEv> g_tones; uint32_t g_ledcF = 0;
 int g_ledcPin = -1;
 bool ledcAttach(uint8_t p, uint32_t f, uint8_t) { g_ledcF = f; g_ledcPin = p; return true; }

@@ -41,25 +41,29 @@
  <div class="fsp"></div><div class="foot"><span class="hint muted">MQTT verbindet sich gleich neu. Leeres Passwortfeld = unverändert.</span><span class="state"></span></div>
 </section>
 <section id="secHw" data-form data-tab="hardware"><h2>Hardware</h2>
- <div class="row" style="margin-top:0;gap:14px">
-  <label style="margin:0">Module <input type="number" id="hwMod" min="1" max="24" style="width:70px"></label><span class="muted" id="hwPx"></span>
-  <label style="margin:0">Drehung <select id="hwRot"><option>0</option><option>90</option><option>180</option><option>270</option></select></label>
-  <label style="margin:0" title="nur für die Vorschau in der Web-UI; ein Slave meldet sie an seinen Master">LED-Farbe <select id="hwLed"><option value="r">rot</option><option value="g">grün</option><option value="b">blau</option><option value="y">gelb</option><option value="w">weiß</option></select></label></div>
- <div class="row"><span class="muted">Helligkeitsausgleich</span><input type="range" id="hwTrim" min="-8" max="8" step="1" style="flex:1;max-width:260px"><b id="hwTrimV" style="min-width:34px"></b><span class="muted" id="hwTrimI"></span></div>
- <p class="muted" style="margin:4px 0 0">Wirkt auf jede Helligkeit dieses Geräts (Zeitplan, Automatik, von Hand) und gleicht die Lichtausbeute der LED-Farbe aus. Bei mehreren Displays an jedem Gerät so einstellen, dass alle gleich hell wirken. Wirkt sofort; unter Stufe 0 und über 15 geht es nicht.</p>
- <div class="row"><label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwMir"> spiegeln</label>
-  <label style="margin:0;display:flex;gap:6px;align-items:center"><input type="checkbox" id="hwRev"> Modulreihenfolge umdrehen</label></div>
- <div class="row"><label style="margin:0">Summer <select id="hwBuz"><option value="-1">keiner</option></select></label>
-  <label style="margin:0">Typ <select id="hwBuzT" onchange="hwBuzT()"><option value="passive">passiv (Piezo, Töne)</option><option value="active_high">aktiv, HIGH = an</option><option value="active_low">aktiv, LOW = an (Modul)</option></select></label>
-  <label style="margin:0">Lautstärke <select id="hwVol"><option value="1">leise</option><option value="2">mittel</option><option value="3">laut</option></select></label>
-  <button onclick="beepTest()" data-live title="Ton über den gespeicherten Summer">Ton testen</button></div>
- <p class="muted" id="hwUart" style="display:none;margin:6px 0 0;color:var(--warn)"><span id="hwUartP">GPIO 16/17</span> sind gerade die serielle Schnittstelle (in der Arduino IDE ist „USB CDC On Boot“ aus) – dort stören die Log-Ausgaben. Werkzeuge → USB CDC On Boot: Enabled und neu flashen.</p>
- <div class="row"><button onclick="hwTest()" id="hwTBtn" data-live>Testbild 20 s</button><span class="muted" id="hwTInfo">Jedes Modul zeigt links oben einen Punkt und darunter seine Nummer, von links nach rechts 1, 2, 3 … Drehung/Spiegeln wie eingestellt.</span></div>
- <details style="margin-top:10px"><summary class="muted" style="cursor:pointer">Pins</summary>
-  <div class="row" style="gap:10px"><label style="margin:0">SCK <select id="hw_sck"></select></label><label style="margin:0">MOSI <select id="hw_mosi"></select></label><label style="margin:0">CS <select id="hw_cs"></select></label><label style="margin:0">SDA <select id="hw_sda"></select></label><label style="margin:0">SCL <select id="hw_scl"></select></label></div>
-  <p class="muted" style="margin:6px 0 0">SCK/MOSI/CS = MAX7219, SDA/SCL = Sensor. Wählbar sind die Pins an der Stiftleiste des Boards (<span id="hwBoard"></span>). Standard: <span id="hwDef"></span></p></details>
- 
- <div class="fsp"></div><div class="foot"><span class="hint muted">Modulzahl und Pins wirken nach einem Neustart, der Rest (auch der Summer) sofort.</span><span class="state"></span><button onclick="hwReset()" data-live>Werkseinstellung</button><button class="p rsbtn" data-what="Hardware" onclick="rebootNow()" style="display:none">Jetzt neu starten</button></div>
+ <div class="hg" style="border:0;margin-top:0;padding-top:0"><h3>Anzeige <span class="ii" onclick="ii(this)" title="Hilfe">i</span></h3>
+  <p class="muted help" hidden>Jedes 8×8-Modul ist ein MAX7219. Das Testbild zeigt auf jedem Modul links oben einen Punkt und darunter seine Nummer, von links nach rechts 1, 2, 3 … – so lassen sich Drehung, Spiegeln und Reihenfolge schnell prüfen.</p>
+  <div class="row" style="margin-top:4px;gap:14px">
+   <label class="il">Module <input type="number" id="hwMod" min="1" max="24" style="width:70px"> <span class="rs" title="wirkt nach einem Neustart">↻</span></label><span class="muted" id="hwPx"></span>
+   <label class="il">Drehung <select id="hwRot"><option>0</option><option>90</option><option>180</option><option>270</option></select></label></div>
+  <div class="row"><label class="ic"><input type="checkbox" id="hwMir"> spiegeln</label><label class="ic"><input type="checkbox" id="hwRev"> Modulreihenfolge umdrehen</label>
+   <button onclick="hwTest()" id="hwTBtn" data-live style="margin-left:auto">Testbild 20 s</button></div></div>
+ <div class="hg"><h3>Helligkeit &amp; Farbe <span class="ii" onclick="ii(this)" title="Hilfe">i</span></h3>
+  <p class="muted help" hidden>Der Ausgleich wirkt auf jede Helligkeit dieses Geräts (Zeitplan, Automatik, von Hand) und gleicht die Lichtausbeute der LED-Farbe aus. Bei mehreren Displays an jedem Gerät so einstellen, dass alle gleich hell wirken. Unter Stufe 0 und über 15 geht es nicht. Die LED-Farbe ist nur für die Vorschau in der Web-UI; ein Slave meldet sie an seinen Master.</p>
+  <div class="row" style="margin-top:4px"><label class="il">LED-Farbe <select id="hwLed"><option value="r">rot</option><option value="g">grün</option><option value="b">blau</option><option value="y">gelb</option><option value="w">weiß</option></select></label></div>
+  <div class="row"><span class="muted">Ausgleich</span><input type="range" id="hwTrim" min="-8" max="8" step="1" style="flex:1;max-width:240px"><b id="hwTrimV" style="min-width:34px"></b><span class="muted" id="hwTrimI"></span></div></div>
+ <div class="hg"><h3>Summer <span class="ii" onclick="ii(this)" title="Hilfe">i</span></h3>
+  <p class="muted help" hidden>Passiv = Piezo ohne eigene Elektronik, spielt Töne und Melodien. Aktiv = Summer mit eingebautem Oszillator, kann nur an/aus (Töne werden zu Piepmustern); fertige Module schalten oft bei LOW ein.</p>
+  <div class="row" style="margin-top:4px"><label class="il">Pin <select id="hwBuz" class="gp"><option value="-1">keiner</option></select></label>
+   <label class="il">Typ <select id="hwBuzT" onchange="hwBuzT()"><option value="passive">passiv (Piezo, Töne)</option><option value="active_high">aktiv, HIGH = an</option><option value="active_low">aktiv, LOW = an (Modul)</option></select></label>
+   <label class="il">Lautstärke <select id="hwVol"><option value="1">leise</option><option value="2">mittel</option><option value="3">laut</option></select></label>
+   <button onclick="beepTest()" data-live title="Ton über den gespeicherten Summer">Ton testen</button></div></div>
+ <div class="hg"><h3>Pins <span class="rs" title="wirkt nach einem Neustart">↻ nach Neustart</span> <span class="ii" onclick="ii(this)" title="Hilfe">i</span></h3>
+  <p class="muted help" hidden>Wählbar sind die Pins an der Stiftleiste des Boards (<span id="hwBoard"></span>). Belegte Pins sind in der Liste markiert und gesperrt – erst die andere Funktion umlegen. Standard: <span id="hwDef"></span></p>
+  <div class="pins"><div><span class="muted">MAX7219</span><label class="il">CLK <select id="hw_sck" class="gp"></select></label><label class="il">DIN <select id="hw_mosi" class="gp"></select></label><label class="il">CS <select id="hw_cs" class="gp"></select></label></div>
+   <div><span class="muted">Sensor (I²C)</span><label class="il">SDA <select id="hw_sda" class="gp"></select></label><label class="il">SCL <select id="hw_scl" class="gp"></select></label></div></div>
+  <p class="muted" id="hwUart" style="display:none;margin:6px 0 0;color:var(--warn)"><span id="hwUartP">GPIO 16/17</span> sind gerade die serielle Schnittstelle (in der Arduino IDE ist „USB CDC On Boot“ aus) – dort stören die Log-Ausgaben. Werkzeuge → USB CDC On Boot: Enabled und neu flashen.</p></div>
+ <div class="fsp"></div><div class="foot"><span class="hint muted">↻ = wirkt nach einem Neustart, alles andere sofort.</span><span class="state"></span><button onclick="hwReset()" data-live>Werkseinstellung</button><button class="p rsbtn" data-what="Hardware" onclick="rebootNow()" style="display:none">Jetzt neu starten</button></div>
 </section>
 <section id="secEnv" data-form data-tab="hardware"><h2>Rack-Sensor</h2>
  <div class="kv" id="envLocal"></div>
@@ -174,11 +178,23 @@
 <section id="secSys" data-form data-tab="system"><h2>System</h2>
  <div class="row" style="margin-top:0"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="syOn"> täglich neu starten um</label><input type="time" id="syAt"></div>
  <div class="row"><label style="margin:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="syDark"> nur, wenn das Display gerade aus ist (Zeitplan)</label></div>
- <p class="muted" style="margin:6px 0 0">Hält das Gerät über Wochen frisch. Am besten eine Zeit wählen, in der das Display laut Zeitplan aus ist. Der Neustart dauert ein paar Sekunden, Einstellungen und Prio-Text bleiben erhalten.</p>
+ <p class="muted" style="margin:6px 0 0">Meist nicht nötig: Der <b>Speicherwächter</b> startet das Gerät von selbst neu, wenn eine Minute lang weniger als <span id="syMg">24 kB</span> frei sind oder der Speicher zu zerstückelt ist – der Grund steht danach unter <a href="/values" style="color:var(--dim)">Werte</a> („letzter Neustart“). Wer trotzdem regelmäßig neu starten will: am besten zu einer Zeit, in der das Display laut Zeitplan aus ist.</p>
  <label>Jetzt</label>
  <div class="row" style="margin-top:2px" data-live><button onclick="reboot()">Neu starten</button><button onclick="factory()" title="WLAN, Gerätename, Antenne und MQTT auf config.h zurücksetzen">WLAN &amp; MQTT zurücksetzen</button></div>
  <p class="muted" style="margin:6px 0 0">Status (Speicher, Temperatur, Laufzeit, letzter Neustart …) steht unter <a href="/values" style="color:var(--dim)">Werte</a>.</p>
  <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort.</span><span class="state"></span></div>
+</section>
+<section id="secBak" data-tab="system"><h2>Sichern &amp; Wiederherstellen</h2>
+ <p class="muted" style="margin:0 0 6px">Alle Einstellungen in einer Datei: Dienste, Icons, Szenen, Zeitplan, Hardware, MQTT, Klipper, Melodien …</p>
+ <div class="row" style="margin-top:0" data-live><button onclick="location.href='/api/backup'">Sicherung herunterladen</button></div>
+ <p class="muted" style="margin:6px 0 0;color:var(--warn)">Die Datei enthält Passwörter (WLAN, MQTT, Web-Zugang, API-Schlüssel) im Klartext – gut aufheben, nicht weitergeben.</p>
+ <label>Wiederherstellen</label>
+ <input type="file" id="bakF" accept=".json,application/json" onchange="bakPick()">
+ <p class="muted" id="bakInfo" style="margin:4px 0 0"></p>
+ <label style="margin-top:6px;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bakNet"> WLAN übernehmen</label>
+ <label style="margin-top:4px;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="bakLink"> Verbund-Kopplung übernehmen</label>
+ <p class="muted" style="margin:4px 0 0">Ohne Haken bleiben WLAN bzw. Master/Slave-Kopplung dieses Geräts wie sie sind – praktisch, um ein zweites Display gleich einzurichten. Kommt die Datei von einem anderen Board (C6 ↔ S3), werden die Pins über die Beschriftung D0…D10 umgerechnet.</p>
+ <div class="row" data-live><button class="p" onclick="bakRestore()" id="bakBtn" disabled>Wiederherstellen &amp; neu starten</button></div>
 </section>
 <section id="secUi" data-form data-tab="system"><h2>Oberfläche</h2>
  <label style="margin-top:0;display:flex;gap:6px;align-items:center;color:var(--txt)"><input type="checkbox" id="uiBg"> zufälliges Hintergrundbild (picsum.photos)</label>
@@ -451,12 +467,21 @@ lkLoad();setInterval(lkLoad,2000);
 const HWP=['sck','mosi','cs','sda','scl'];let HW=null;
 // Pins kommen aus dem Board-Profil der Firmware ({g:GPIO,l:Beschriftung}); gespeichert wird weiter die GPIO-Nummer
 function hwPinName(g){const p=(HW&&HW.pins||[]).find(x=>x.g==g);return p&&p.l?`${p.l} (GPIO ${g})`:(g<0?'keiner':'GPIO '+g)}
+// Belegung: wer nutzt welchen GPIO gerade (aus dem Formular, also auch ungespeicherte Aenderungen)
+const HWU={hw_sck:'MAX7219 CLK',hw_mosi:'MAX7219 DIN',hw_cs:'MAX7219 CS',hw_sda:'Sensor SDA',hw_scl:'Sensor SCL',hwBuz:'Summer'};
+function hwUsers(){const u={};for(const id in HWU){const v=+$(id).value;if(v>=0)u[v]=id}return u}
 function hwPinSel(sel,cur,none){const ps=(HW&&HW.pins||[]).slice();if(cur>=0&&!ps.some(p=>p.g==cur))ps.push({g:cur,l:''});
  sel.innerHTML=(none?'<option value="-1">keiner</option>':'')+ps.map(p=>`<option value="${p.g}">${hwPinName(p.g)}</option>`).join('');sel.value=cur}
+function hwMark(){if(!HW)return;const u=hwUsers(),ua=HW.uart_pins?HW.uart||[]:[];
+ for(const id in HWU){const sel=$(id);for(const o of sel.options){const g=+o.value;if(g<0)continue;
+  const by=u[g]&&u[g]!==id?HWU[u[g]]:ua.includes(g)?'serielle Schnittstelle':'';
+  o.textContent=hwPinName(g)+(by?' · '+by:'');o.disabled=!!by&&g!=sel.value;o.className=by?'busy':''}}}
+document.querySelectorAll('#secHw select.gp').forEach(s=>s.addEventListener('change',hwMark));
+function ii(e){const h=e.closest('.hg').querySelector('.help');h.hidden=!h.hidden}
 async function hwLoad(){try{HW=await (await fetch('/api/hw')).json()}catch(e){return}
  $('hwMod').value=HW.modules;$('hwRot').value=HW.rotate;$('hwLed').value=HW.led||'r';$('hwBuz').value=HW.buzzer;$('hwVol').value=HW.volume;$('hwBuzT').value=HW.buzzer_type||'passive';hwBuzT();$('hwMir').checked=HW.mirror;$('hwRev').checked=HW.reverse;hwPx();
- HWP.forEach(k=>{hwPinSel($('hw_'+k),HW[k],false)});hwPinSel($('hwBuz'),HW.buzzer,true);
- const d=HW.defaults;$('hwDef').textContent=HWP.map(k=>k.toUpperCase()+' '+hwPinName(d[k])).join(', ');$('hwBoard').textContent=HW.board||'';
+ HWP.forEach(k=>{hwPinSel($('hw_'+k),HW[k],false)});hwPinSel($('hwBuz'),HW.buzzer,true);hwMark();
+ const d=HW.defaults;$('hwDef').textContent=HWP.map(k=>HWU['hw_'+k].replace('MAX7219 ','').replace('Sensor ','')+' '+hwPinName(d[k])).join(', ');$('hwBoard').textContent=HW.board||'';
  $('hwUart').style.display=HW.uart_pins?'':'none';if(HW.uart)$('hwUartP').textContent=HW.uart.map(hwPinName).join(' / ');$('hwTrim').value=HW.trim||0;hwTrimShow(HW.bright_now)}
 function hwTrimShow(now,hwv){const v=+$('hwTrim').value;$('hwTrimV').textContent=(v>0?'+':v<0?'−':'±')+Math.abs(v);
  if(now==null){$('hwTrimI').textContent='';return}if(hwv==null)hwv=Math.max(0,Math.min(15,now+v));
@@ -545,7 +570,18 @@ async function beepTest(){try{const r=await fetch('/api/beep',{method:'POST',hea
  toast(j.ok?'Piep! ('+(j.msg||'')+')':'Fehler: '+j.msg)}catch(e){toast('Fehler: '+e)}}
 bpLoad();
 // ---- System: taeglicher Neustart
-async function syLoad(){try{const j=await (await fetch('/api/sys')).json();$('syOn').checked=j.daily_on;$('syAt').value=j.daily_at;$('syDark').checked=j.daily_dark}catch(e){}}
+async function syLoad(){try{const j=await (await fetch('/api/sys')).json();$('syOn').checked=j.daily_on;$('syAt').value=j.daily_at;$('syDark').checked=j.daily_dark;
+ if(j.mem_guard)$('syMg').textContent=Math.round(j.mem_guard.free/1024)+' kB'}catch(e){}}
+// ---- Sichern & Wiederherstellen
+let BAK=null;
+async function bakPick(){BAK=null;$('bakBtn').disabled=true;const f=$('bakF').files[0];if(!f)return;
+ try{const j=JSON.parse(await f.text());if(j.type!=='statusdisplay-backup')throw 0;BAK=j;
+  const n=Object.values(j.nvs||{}).reduce((a,o)=>a+Object.keys(o).length,0);
+  $('bakInfo').textContent=`Firmware ${j.fw||'?'} · ${j.board||'?'}${j.created?' · '+j.created:''} · ${n} Einstellungen`+(j.board&&HW&&HW.board&&j.board!==HW.board?' – anderes Board, Pins werden umgerechnet':'');
+  $('bakBtn').disabled=false}catch(e){$('bakInfo').textContent='Das ist keine Statusdisplay-Sicherung.'}}
+async function bakRestore(){if(!BAK||!confirm('Einstellungen aus der Datei übernehmen? Alles Bisherige in diesen Bereichen wird ersetzt, danach startet das Gerät neu.'))return;
+ try{const r=await (await fetch('/api/restore',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({backup:BAK,net:$('bakNet').checked,link:$('bakLink').checked})})).json();
+  if(!r.ok){toast(r.msg||'Fehler');return}$('bakInfo').textContent=r.msg;toast('Übernommen – Neustart …');setTimeout(()=>location.reload(),12000)}catch(e){toast('Fehler beim Senden')}}
 async function sySave(){if(!$('syAt').value)return{ok:false,wait:true,msg:'Uhrzeit eintragen'};
  return postJ('/api/sys',{daily_on:$('syOn').checked,daily_at:$('syAt').value,daily_dark:$('syDark').checked})}
 syLoad();

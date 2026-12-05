@@ -130,7 +130,8 @@ public:
 extern HardwareSerial Serial;
 #include <ctime>
 inline void configTzTime(const char* tz, const char*, const char* = nullptr, const char* = nullptr) { setenv("TZ", tz, 1); tzset(); }
-struct EspClass { uint32_t getSketchSize(); uint32_t getFreeHeap() { return 234567; } uint32_t getMinFreeHeap() { return 201234; } void restart() { restarted = true; } bool restarted = false; };
+extern uint32_t g_freeHeap;
+struct EspClass { uint32_t getSketchSize(); uint32_t getFreeHeap() { return g_freeHeap; } uint32_t getMinFreeHeap() { return 201234; } void restart() { restarted = true; } bool restarted = false; };
 extern EspClass ESP;
 
 inline uint32_t micros() { return g_millis * 1000UL + 500; }
