@@ -514,9 +514,9 @@ function btDraw(){if(!BT||!HW)return;
   `<div class="btc${b.pin<0?' off':''}" id="btc${i}">
    <div class="bth"><b>Taster ${i+1}</b><span class="muted" id="bt_s${i}"></span>${b.pin>=0?`<button class="sm" onclick="btPress(${i})" title="Kurzen Druck auslösen">Test</button>`:''}</div>
    <div class="btg">
+    <span class="x">Name</span><input class="x" type="text" value="${esc(b.name||'')}" maxlength="20" placeholder="optional, z. B. Flur" oninput="BT.buttons[${i}].name=this.value">
     <span>Pin</span><div class="btf"><select class="gp" id="bt_p${i}" onchange="BT.buttons[${i}].pin=+this.value;hwMark();$('btc${i}').classList.toggle('off',+this.value<0)"></select>
      <select class="btn2" title="schaltet nach" onchange="BT.buttons[${i}].high=this.value==='1'"><option value="0" ${b.high?'':'selected'}>nach GND</option><option value="1" ${b.high?'selected':''}>nach 3,3 V</option></select></div>
-    <span class="x">Name</span><input class="x" type="text" value="${esc(b.name||'')}" maxlength="20" placeholder="optional, z. B. Flur" oninput="BT.buttons[${i}].name=this.value">
     <span class="x">kurz</span><div class="x">${btActSel(i,'short')}</div>
     <span class="x">lang</span><div class="x">${btActSel(i,'long')}</div>
    </div></div>`).join('');
