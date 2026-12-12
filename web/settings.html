@@ -95,6 +95,19 @@
  <p class="muted" style="margin:8px 0 0">Geruchsalarm piept alle 30 s. <b>Quittieren:</b> Knopf auf der Anzeige-Seite, BOOT-Taste kurz drücken, MQTT <code>cmd/beep</code> = <code>ack</code> oder REST <code>/api/beep?ack=1</code>. Offene Störungen gehen per MQTT an <code>statusdisplay/faults</code>.</p>
  <div class="fsp"></div><div class="foot"><span class="hint muted">Wirkt sofort.</span><span class="state"></span><button onclick="beepTest()" data-live>Test</button></div>
 </section>
+<section class="full noslave" id="secMx" data-tab="verbund"><h2>Matrix-Sync (digitaler Regen)<label class="sw" title="Regen von anderen Geräten annehmen und selbst senden"><span>aktiv</span><input type="checkbox" id="mxOn" onchange="mxSave()"><i></i></label></h2>
+ <p class="muted" style="margin:0 0 8px">Startet ein Gerät den Regen (Bedienteil, Wandpanel, ioBroker oder hier auf der Anzeige-Seite), regnet es auf allen gleichzeitig.
+  Übers Netz gehen nur Start und Stopp (UDP-Multicast 239.255.77.1:7701), jedes Gerät rechnet den Regen selbst – dafür braucht es die Uhrzeit (NTP).
+  Master und Slaves bilden zusammen eine Fläche: Master oben, letzter Slave unten, schmalere Displays mittig. Timer, Störung und Geruchsalarm liegen darüber.</p>
+ <div class="mxg" style="grid-template-columns:110px minmax(0,1fr);max-width:520px">
+  <span>Netzname</span><input type="text" id="mxNet" maxlength="16" placeholder="leer = Standard (z. B. „test“ trennt Testgeräte ab)">
+  <span>Gruppe</span><input type="text" id="mxGroup" maxlength="16" placeholder="rack">
+  <span>Lücke</span><select id="mxGap"><option value="0">0 Zeilen</option><option value="1">1 Zeile</option><option value="2">2 Zeilen</option><option value="3">3 Zeilen</option><option value="4">4 Zeilen</option><option value="6">6 Zeilen</option><option value="8">8 Zeilen</option></select>
+  <span>Übertragung</span><select id="mxBc"><option value="0">Multicast (Standard)</option><option value="1">Broadcast ins eigene Netz</option></select>
+  <span>hello</span><label class="ic" style="margin:0"><input type="checkbox" id="mxHello"> jede Minute melden (für Teilnehmerlisten)</label>
+ </div>
+ <div class="row" data-live><button class="p" onclick="mxSave()">Speichern</button><span class="muted" id="mxInfo"></span></div>
+</section>
 <section class="full" id="secLink" data-form data-tab="verbund"><h2>Verbund – mehrere Displays per Funk</h2>
  <div class="row" style="margin-top:0"><span class="muted">Seriennummer dieses Geräts</span><b class="key serial" id="lkSer">–</b>
   <span class="muted" style="margin-left:10px">Rolle</span><div class="seg" id="lkRole"></div></div>
@@ -499,6 +512,14 @@ $('hwTrim').addEventListener('input',()=>{hwTrimShow(HW&&HW.bright_now);clearTim
  if(j.ok){if(HW)HW.bright_now=j.bright_now;hwTrimShow(j.bright_now,j.bright_hw)}}catch(e){}},120)});
 function hwPx(){$('hwPx').textContent='= '+($('hwMod').value*8)+' × 8 Pixel'}
 $('hwMod').oninput=hwPx;
+// ---- Matrix-Sync
+async function mxLoad(){try{const j=await (await fetch('/api/matrix')).json();
+ $('mxOn').checked=j.enabled;$('mxNet').value=j.net;$('mxGroup').value=j.group;$('mxGap').value=j.gap;$('mxBc').value=j.broadcast?'1':'0';$('mxHello').checked=j.hello;
+ $('mxInfo').innerHTML=(j.listening?'hört zu':'<span style="color:var(--warn)">hört nicht zu</span>')+` · empfangen ${j.rx}, gesendet ${j.tx}`+(j.rx_drop?`, verworfen ${j.rx_drop}`:'')+
+  (j.time_ok?'':' · <span style="color:var(--warn)">Uhrzeit fehlt</span>')+(j.peers&&j.peers.length?' · im Netz: '+j.peers.map(p=>esc(p.src)).join(', '):'')}catch(e){}}
+async function mxSave(){const b={enabled:$('mxOn').checked,net:$('mxNet').value.trim(),group:$('mxGroup').value.trim()||'rack',gap:+$('mxGap').value,broadcast:$('mxBc').value==='1',hello:$('mxHello').checked};
+ try{const j=await (await fetch('/api/matrix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();toast(j.ok?'gespeichert':'Matrix-Sync: '+j.msg)}catch(e){toast('Fehler: '+e)}mxLoad()}
+mxLoad();
 // ---- Taster
 let BT=null;
 const BTA=[['none','nur melden'],['ack','Quittieren (Störung, Timer, Müll)'],['display','Display an/aus'],['mode','Modus weiter'],['page','nächste Seite'],

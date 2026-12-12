@@ -40,6 +40,7 @@ public:
   void disconnect() {}
   void macAddress(uint8_t* m) { for (int i = 0; i < 6; i++) m[i] = i; }
   IPAddress localIP() { return IPAddress(192, 168, 1, 50); }
+  IPAddress broadcastIP() { return IPAddress(192, 168, 1, 255); }
   int RSSI() { return -58; }
   int RSSI(int i) { return -40 - i * 7; }
   String SSID() { return String(joined.c_str()); }

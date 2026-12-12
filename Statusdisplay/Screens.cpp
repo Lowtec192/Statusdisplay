@@ -6,6 +6,7 @@
 //   AppDraw.cpp     Zeichnen: Uhr, Uebersicht, News und Lauftext
 #include "Screens.h"
 #include "Beeper.h"
+#include "Matrix.h"
 #include "Display.h"
 #include "Net.h"
 #include "Rss.h"
@@ -151,6 +152,16 @@ void App::onMessage(const String& sub, const String& payload) {
   } else if (sub == "cmd/scroll_ms") {            // Lauftext-Tempo fuer alle: ms pro Pixel
     String err = setScrollMs(payload.toInt());
     if (err.length()) Serial.printf("[app] %s\n", err.c_str());
+  } else if (sub == "cmd/matrix") {              // Regen: "start", "stop", Zahl = Dauer in s, JSON wie /api/matrix
+    String p = payload;
+    p.trim();
+    JsonDocument d;
+    if (p.startsWith("{")) deserializeJson(d, p);
+    else if (p == "stop") d["action"] = "stop";
+    else { d["action"] = "start"; if (p.length() && p != "start") d["dur"] = p.toInt(); }
+    if (!d["action"].is<const char*>() && !d["action"].isNull()) d["action"] = "";
+    String err = mx.configure(d.as<JsonVariantConst>());
+    if (err.length()) Serial.printf("[matrix] %s\n", err.c_str());
   } else if (sub == "cmd/timer") {               // Kurzzeit-Timer: "10" = 10 min, "90s", "1:30", "stop", "ack", JSON
     String err = timerCommand(payload);
     if (err.length()) Serial.printf("[timer] %s\n", err.c_str());
@@ -308,6 +319,7 @@ void App::update() {
   uint32_t now = millis();
   if (link && link->rev != zonesRev) syncZones();
   timerLoop(now);
+  mxRackSync();
   for (auto& st : svc) st.graphTick(now);    // Verlauf-Dienste sammeln auch bei dunklem Display
   updatePower();
   if (curOn) {                         // aus: Modus "off" oder Zeitplan
@@ -340,9 +352,13 @@ void App::updatePower() {
     Serial.printf("[app] Display %s\n", on ? "an" : (mode == "off" ? "aus (Modus)" : "aus (Zeitplan)"));
   }
   int b = brightOverride >= 0 ? brightOverride : r.bright;
-  if (b != curBright) {
-    curBright = b;
-    disp0.brightness(b);
+  curBright = b;                                   // Grundstufe (geht auch an die Slaves)
+  // beat im Regen: Helligkeit pulsiert (nur das eigene Display; Slaves pulsieren selbst)
+  uint32_t nowMs = millis();
+  int bb = mxOnZone(0, nowMs) ? min(15, b + mx.boost(nowMs)) : b;
+  if (bb != curSetB) {
+    curSetB = bb;
+    disp0.brightness(bb);
   }
 }
 
@@ -351,7 +367,8 @@ void App::stateJson(JsonObject o) {
   o["mode"] = mode;
   const Zone& z0 = zones[0];
   if (timerActive()) timerJson(o["timer"].to<JsonObject>(), now);
-  o["screen"] = timerActive() && zoneIn(prioZones, 0) ? String("timer")
+  o["screen"] = mxOnZone(0, now) ? String("matrix")
+              : timerActive() && zoneIn(prioZones, 0) ? String("timer")
               : zonePrioActive(0) ? String("prio")
               : z0.tk.on ? (z0.tk.it.news ? String("news") : String("text"))
               : (mode == "auto" ? (z0.content == "auto" ? screen : z0.content) : mode);

@@ -15,6 +15,7 @@
 #include <functional>
 #include "Sensor.h"
 #include "config.h"
+#include "Matrix.h"
 
 class Display;
 
@@ -61,6 +62,10 @@ struct SlaveInfo {                 // Master: gekoppelter Slave
   uint8_t sentBright = 255, sentOn = 2, sentBlink = 2, sentRep = 255;
   uint16_t sentSpeed = 0;
   std::vector<uint8_t> sentFrame;
+  // Regen (Matrix-Sync)
+  bool mxOn = false;
+  uint8_t mxPower = 2, mxBright = 255;
+  uint32_t mxRev = 0, mxT = 0;
 };
 
 struct SeenUnit {                  // Master: per Beacon gefunden ("Slaves suchen")
@@ -126,6 +131,9 @@ public:
   bool online(const SlaveInfo& s, uint32_t now) const { return s.everSeen && now - s.seen < 6000; }
   // Bild bzw. Lauftext fuer Slave i senden (nur bei Aenderung, sonst alle LINK_KEEP_MS)
   void push(int i, Display& vd, const ZoneOut& o, uint8_t bright, bool on, uint32_t now);
+  // Regen (Matrix-Sync) fuer Slave i: Lauf und Lage im Rack, der Slave zeichnet selbst
+  void pushMatrix(int i, bool rain, bool on, uint8_t bright, uint32_t now);
+  bool slaveRaining(uint32_t now) const;   // Slave: zeichnet gerade Regen
 
   // --- Slave
   // zeichnet, was der Master geschickt hat. Vor dem ersten Kontakt "SLAVE A1B2C3 - warte",
@@ -200,6 +208,12 @@ private:
   std::vector<uint8_t> asmBuf;
   int8_t curBright = -1;
   int8_t curPower = -1;
+  // Regen vom Master
+  bool sMxRain = false, sMxPower = true;
+  uint8_t sMxBright = 2, sMxLvl = 0;
+  uint32_t sMxRx = 0, sMxLvlT = 0, sMxPkT = 0;
+  MxRun sMxRun;
+  MxRack sMxRack;
 
   void handle(const uint8_t* src, const uint8_t* data, int len, int rssi, uint32_t now);
   bool send(const uint8_t* dst, uint8_t type, const uint8_t* body, int len, const uint8_t dstSerial[3]);

@@ -2,6 +2,8 @@
 // Teil der Klasse App (Screens.h); Aufteilung siehe Kopf von Screens.cpp
 #include "Screens.h"
 #include "Display.h"
+#include "Matrix.h"
+#include "Beeper.h"
 #include "Net.h"
 #include "Rss.h"
 #include "Json.h"
@@ -24,7 +26,26 @@ bool App::zoneIn(const std::vector<String>& list, size_t i) const {
 bool App::setupActive() const { return net.apActive() && !net.everConnected(); }
 
 bool App::zonePrioActive(size_t i) const {
-  return ((prioActive() || timerActive()) && zoneIn(prioZones, i)) || ownPrio.count(zones[i].id) > 0;
+  return ((prioActive() || timerActive()) && zoneIn(prioZones, i)) || ownPrio.count(zones[i].id) > 0 || mxOnZone(i, millis());
+}
+
+// Regnet es gerade auf Zone i? Darueber liegen Geruchsalarm, Kurzzeit-Timer (Prio-Displays) und offene Stoerungen
+bool App::mxOnZone(size_t i, uint32_t now) const {
+  if (!mx.visible(now) || alerts.pending()) return false;
+  if ((alarmText.length() || timerActive()) && zoneIn(prioZones, i)) return false;
+  return i == 0 || i < zones.size();
+}
+
+// Lage im Rack: Master oben (Zone 0), Slaves in ihrer Reihenfolge darunter, W = breitestes Display
+void App::mxRackSync() {
+  MxRack k;
+  k.idx = 0;
+  k.n = zones.size();
+  k.gap = mx.gap;
+  k.w = zones[0].d->W;
+  k.W = 0;
+  for (auto& z : zones) if (z.d->W > k.W) k.W = z.d->W;
+  mx.rack = k;
 }
 
 bool App::covered(size_t i) const {
@@ -289,6 +310,14 @@ void App::drawZone(size_t i, uint32_t now) {
     drawLoop(z, alarmText, alarmW, alarmT0, now, true);
     return;
   }
+  // digitaler Regen: ueber allem ausser Alarm/Timer/Stoerung (mxOnZone); Slaves zeichnen ihn selbst
+  if (mxOnZone(i, now)) {
+    z.out.text = false;
+    z.force = true;                                // danach sofort normal neu zeichnen
+    d.clear();
+    if (i == 0) mxDraw(d, mx.run, mx.rack, now);
+    return;
+  }
   // Kurzzeit-Timer: vom Benutzer gestartet und kurz -> vor den Prio-Texten
   if (timerActive() && zoneIn(prioZones, i)) {
     if (!z.force && (int32_t)(now - z.redrawT) < 0) return;
@@ -357,8 +386,12 @@ void App::publish(uint32_t now) {
   for (size_t i = 1; i < zones.size(); i++) {
     Zone& z = zones[i];
     z.d->show();
-    if (link && i - 1 < link->slaves.size() && link->slaves[i - 1].serial == z.id)
-      link->push(i - 1, *z.d, z.out, curBright < 0 ? 0 : curBright, zoneOn(i), now);
+    if (link && i - 1 < link->slaves.size() && link->slaves[i - 1].serial == z.id) {
+      uint8_t b = curBright < 0 ? 0 : curBright;
+      bool rain = mxOnZone(i, now);
+      link->pushMatrix(i - 1, rain, zoneOn(i), b, now);   // Regen: Slave zeichnet selbst
+      if (!rain) link->push(i - 1, *z.d, z.out, b, zoneOn(i), now);
+    }
   }
 }
 

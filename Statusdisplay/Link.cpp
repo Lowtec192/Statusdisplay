@@ -2,6 +2,7 @@
 #include "Link.h"
 #include "OnlineUpdate.h"
 #include "Beeper.h"
+#include "Matrix.h"
 #include <cstddef>
 #include "Display.h"
 #include "config.h"
@@ -19,7 +20,7 @@
 
 Link verbund;
 
-enum : uint8_t { T_BEACON = 1, T_PAIR = 2, T_UNPAIR = 3, T_FRAME = 4, T_TEXT = 5, T_IDENT = 6, T_UPDATE = 7, T_SENSOR = 8, T_BEEP = 9, T_UPDNET = 10 };
+enum : uint8_t { T_BEACON = 1, T_PAIR = 2, T_UNPAIR = 3, T_FRAME = 4, T_TEXT = 5, T_IDENT = 6, T_UPDATE = 7, T_SENSOR = 8, T_BEEP = 9, T_UPDNET = 10, T_MATRIX = 11 };
 
 #pragma pack(push, 1)
 struct Hdr {
@@ -47,6 +48,16 @@ struct PairBody { uint8_t force; };
 struct FrameBody { uint8_t bright, flags, n; };                      // + n*8 Byte Bild
 struct TextBody { uint8_t bright, flags, rep; uint32_t el; uint16_t speed; uint32_t hash; uint16_t total, off; uint8_t len; };
 struct IdentBody { uint8_t sec; };
+// ab v3.34: digitaler Regen. t = Laufzeit beim Senden (ms) -> der Slave braucht keine eigene Uhrzeit
+struct MxBody {
+  uint8_t flags;                                  // MXF_*
+  uint8_t idx, n, gap, dens, bright, lvl, pk;
+  uint16_t W, spd, fade, w;
+  uint32_t seed, dur, stopT;
+  int32_t t;
+  char id[8];
+};
+enum : uint8_t { MXF_RAIN = 1, MXF_STOP = 2, MXF_ON = 4 };
 #pragma pack(pop)
 
 static const int MAX_PKT = 250;                 // ESP-NOW v1
@@ -482,6 +493,36 @@ void Link::handle(const uint8_t* src, const uint8_t* data, int len, int rssi, ui
       }
       break;
     }
+    case T_MATRIX: {                               // ab v3.34: Regen im Rack
+      if (blen < (int)sizeof(MxBody)) return;
+      MxBody mb;
+      memcpy(&mb, body, sizeof mb);
+      sMxRain = mb.flags & MXF_RAIN;
+      sMxPower = mb.flags & MXF_ON;
+      sMxBright = mb.bright;
+      sMxRx = now;
+      if (sMxRain) {
+        sMxRun.active = true;
+        memcpy(sMxRun.id, mb.id, 8);
+        sMxRun.id[8] = 0;
+        sMxRun.start = now - mb.t;
+        sMxRun.dur = mb.dur;
+        sMxRun.seed = mb.seed;
+        sMxRun.spd = mb.spd;
+        sMxRun.dens = mb.dens;
+        sMxRun.stopping = mb.flags & MXF_STOP;
+        sMxRun.stopT = mb.stopT;
+        sMxRun.fade = mb.fade;
+        sMxRack.idx = mb.idx;
+        sMxRack.n = mb.n;
+        sMxRack.gap = mb.gap;
+        sMxRack.W = mb.W;
+        sMxRack.w = mb.w;
+        if (mb.lvl) { sMxLvl = mb.lvl; sMxLvlT = now ? now : 1; }
+        if (mb.pk) sMxPkT = now ? now : 1;
+      }
+      break;
+    }
     default:
       return;
   }
@@ -737,6 +778,50 @@ String Link::update(const String& sIn) {
   return "";
 }
 
+// Master: Regen fuer Slave i (rain = er soll jetzt regnen). Bei Aenderung (Start/Stopp/beat) sofort,
+// sonst jede Sekunde. Endet der Regen dort, einmal "aus" senden und das normale Bild sofort neu schicken.
+void Link::pushMatrix(int i, bool rain, bool on, uint8_t bright, uint32_t now) {
+  if (!up || i < 0 || i >= (int)slaves.size()) return;
+  SlaveInfo& s = slaves[i];
+  if (zeroMac(s.mac)) return;
+  if (!rain && !s.mxOn) return;
+  if (rain && s.mxOn && s.mxRev == mx.rev && now - s.mxT < 1000 && (uint8_t)on == s.mxPower && bright == s.mxBright) return;
+  if (!s.peer) s.peer = addPeer(s.mac);
+  MxBody mb;
+  memset(&mb, 0, sizeof mb);
+  mb.flags = (rain ? MXF_RAIN : 0) | (mx.run.stopping ? MXF_STOP : 0) | (on ? MXF_ON : 0);
+  mb.idx = i + 1;
+  mb.n = mx.rack.n;
+  mb.gap = mx.rack.gap;
+  mb.W = mx.rack.W;
+  mb.w = s.modules * 8;
+  mb.dens = mx.run.dens;
+  mb.spd = mx.run.spd;
+  mb.fade = mx.run.fade;
+  mb.seed = mx.run.seed;
+  mb.dur = mx.run.dur;
+  mb.stopT = mx.run.stopT;
+  mb.t = mx.run.t(now);
+  mb.bright = bright;
+  bool fresh = s.mxRev != mx.rev;                 // beat nur einmal weitergeben
+  mb.lvl = fresh && mx.lvlT && now - mx.lvlT < 100 ? mx.lvl : 0;
+  mb.pk = fresh && mx.pkT && now - mx.pkT < 100;
+  memcpy(mb.id, mx.run.id, 8);
+  uint8_t d[3];
+  serialBytes(s.serial, d);
+  send(s.mac, T_MATRIX, (uint8_t*)&mb, sizeof mb, d);
+  s.mxRev = mx.rev;
+  s.mxT = now;
+  s.mxPower = on;
+  s.mxBright = bright;
+  if (!rain) {                                    // vorbei: normales Bild gleich wieder schicken
+    s.sentT = 0;
+    s.sentFrame.clear();
+    s.sentText = false;
+  }
+  s.mxOn = rain;
+}
+
 void Link::beepSlaves(uint8_t pattern, const String& rtttl) {
   if (role != ROLE_MASTER) return;
   uint32_t now = millis();
@@ -911,6 +996,13 @@ void Link::slaveDraw(Display& d, uint32_t now) {
     d.clear();
     return;
   }
+  // digitaler Regen: der Master schickt Lauf und Lage, gezeichnet wird hier (fluessig, ohne Bild per Funk)
+  if (sMxRain && now - sMxRx < 3000 && mxVisible(sMxRun, sMxRack, now)) {
+    applyPower(d, sMxPower, min(15, sMxBright + mxBoost(sMxLvl, sMxLvlT, sMxPkT, now)));
+    d.clear();
+    if (sMxPower) mxDraw(d, sMxRun, sMxRack, now);
+    return;
+  }
   applyPower(d, sOn, sBright);
   if (!sOn) {
     d.clear();
@@ -927,6 +1019,10 @@ void Link::slaveDraw(Display& d, uint32_t now) {
     d.clear();
     d.load(sFrame.data(), sFrame.size());
   }
+}
+
+bool Link::slaveRaining(uint32_t now) const {
+  return role == ROLE_SLAVE && sMxRain && now - sMxRx < 3000 && mxVisible(sMxRun, sMxRack, now);
 }
 
 // ---------------------------------------------------------------- Status fuer die Web-UI

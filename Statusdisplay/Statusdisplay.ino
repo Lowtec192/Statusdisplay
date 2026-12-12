@@ -34,6 +34,7 @@
 #include "Weather.h"
 #include "Waste.h"
 #include "Buttons.h"
+#include "Matrix.h"
 #include <Preferences.h>
 #if WDT_SEC
 #include <esp_task_wdt.h>
@@ -46,6 +47,7 @@ Osm osm;                                 // Messwerte einer senseBox (openSenseM
 Weather wx;                              // Wetter von Open-Meteo
 Waste waste;                             // Muellabfuhr aus einem ICS-Kalender
 Buttons buttons;                         // externe Taster
+Matrix mx;                               // digitaler Regen, synchron mit anderen Geraeten
 App app(disp, net, rss);
 WebUi web(disp, net, rss, app);
 EnvSensor env;                           // BME280/BMP280/BME680 am I2C (optional)
@@ -172,6 +174,10 @@ void setup() {
     if (alerts.sound) alerts.sound(BEEP_OK);
     else beeper.play(BEEP_OK);
   };
+  mx.begin();
+  mx.srcName = []() { return settings.host; };
+  mx.canListen = []() { return verbund.role != ROLE_SLAVE; };   // Slaves bekommen den Regen vom Master
+  mx.onRun = [](bool started) { net.publish("matrix", started ? "start" : "stop", false); };
   hwExtraPinUser = [](int g) { return buttons.userOf(g); };
   buttons.hwUser = [](int g) { return hwPinUser(g); };
   buttons.begin();
@@ -328,6 +334,7 @@ void loop() {
     lap(LOAD_NET);
   }
   verbund.loop(now);
+  mx.loop(now);                          // Matrix-Sync: UDP, start/stop/beat/hello
   lap(LOAD_LINK);
   env.loop(now);
   hist.loop(now);                        // Verlauf fuer die Diagramme (Werte -> Verlauf)

@@ -510,6 +510,29 @@ Jeder Druck wird zusätzlich gemeldet: MQTT `<base>/button/<n>` = `short` / `lon
 `/api/status` unter `buttons` (Zähler, für den ioBroker-Adapter). Ohne Taster testen: `POST /api/buttons {"press":1}`.
 Taster gehen am Master bzw. Einzelgerät; die Pins werden mitgesichert und zwischen C6 und S3 umgerechnet.
 
+## Digitaler Regen (Matrix-Sync)
+
+„Matrix“-Regen aus fallenden Punkten, **gleichzeitig auf allen Geräten** – Statusdisplays, Bedienteil
+(DSPI-Display), Wandpanel (ESP32-4848S040) und aus ioBroker. Protokoll: [docs/matrix-sync.md](docs/matrix-sync.md)
+(maßgeblich ist die Fassung im Repo DSPI-Display).
+
+- **Starten/stoppen**: Anzeige-Seite → **Digitaler Regen** (Dauer, Tempo, Dichte, für alle Geräte oder nur die
+  Gruppe), REST `POST /api/matrix {"action":"start","dur":60}`, MQTT `cmd/matrix` (`start`, `stop`, Zahl = Dauer in s)
+  oder von einem anderen Gerät. Jeder Start/Stopp wird per MQTT `matrix` = `start`/`stop` gemeldet.
+- **Netz**: Übers Netz gehen nur Start und Stopp (je dreimal), UDP-Multicast `239.255.77.1:7701`; den Regen rechnet
+  jedes Gerät selbst aus Startzeit, Zufallszahl und Uhrzeit (NTP). Ein Gerät, das später dazukommt, steigt an der
+  richtigen Stelle ein. Einstellungen → **Verbund** → Matrix-Sync: an/aus, Netzname (trennt z. B. Testgeräte),
+  Broadcast statt Multicast (wenn Router/Repeater Multicast filtern), Gruppe (Standard `rack`), Lücke, hello.
+- **Rack**: Master und Slaves bilden eine gemeinsame Fläche – Master oben, letzter Slave unten, Breite = breitestes
+  Display, schmalere sitzen mittig, dazwischen 2 Zeilen Lücke (einstellbar). Ein Tropfen fällt also vom Master durch
+  die Lücke in den Slave darunter. Nur der Master hört auf UDP; er schickt jedem Slave per Funk den Lauf und seine
+  Lage, gezeichnet wird auf jedem Display selbst (flüssig, ohne Bilder per Funk).
+- **Vorrang**: Geruchsalarm, Kurzzeit-Timer (auf den Prio-Displays) und offene Störungen liegen über dem Regen; der
+  läuft darunter weiter, danach steigt das Display wieder synchron ein. Der Regen selbst liegt über allem anderen
+  (auch Prio-Texten) und weckt ein laut Zeitplan dunkles Display wie ein Prio-Text.
+- **Takt** (`beat` vom Bedienteil): Pegel und Taktschlag lassen die Helligkeit pulsieren, die Tropfen bleiben gleich.
+  Text im Regen (`txt`) zeigen die Statusdisplays nicht.
+
 ## Empfangene Werte
 
 **Werte** → **Empfangene Werte (MQTT / REST)** listet alles, was an `…/svc/<Name>` bzw. `/api/svc/<Name>` ankommt,
@@ -553,6 +576,7 @@ ioBroker oder Shortcuts gleichermaßen. `1/0`, `true/false`, `on/off` werden als
 | `GET/POST /api/osm` | openSenseMap: `{"enabled":true,"box":"<ID oder Link>","interval":5,"max_age":60}`, `{"action":"refresh"}` holt sofort |
 | `GET/POST /api/weather` | Wetter: `{"enabled":true,"lat":50.83,"lon":12.92,"place":"Chemnitz","interval":15}`, `{"action":"refresh"}` |
 | `GET/POST /api/waste` | Müllabfuhr: `{"enabled":true,"url":"https://…","remind":"18:00","beep":true,"filter":"Gelb, Bio"}`, `{"action":"refresh"}`, `{"action":"ack"}` |
+| `GET/POST /api/matrix` | Digitaler Regen: `{"action":"start","dur":60,"spd":100,"dens":60,"grp":"*"}`, `{"action":"stop","fade":1000}`; Einstellungen `enabled`, `net`, `broadcast`, `gap`, `hello`, `group`; GET mit Lauf, Lage im Rack und Teilnehmern (hello) |
 | `GET/POST /api/buttons` | Taster: `{"buttons":[{"pin":0,"high":false,"name":"Flur","short":"ack","long":"timer","long_arg":"10"}]}`, `{"press":1,"long":false}` löst einen Druck aus |
 | `GET/POST /api/timer` | Kurzzeit-Timer: `{"min":10,"name":"Tee"}`, `{"time":"4:30"}`, `{"add":60}`, `{"action":"stop"\|"ack"}`; `GET ?start=10m` |
 | `GET /api/inbox` | zuletzt per MQTT/REST empfangene svc-Werte (`POST` leert) |
@@ -601,6 +625,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `History.h/.cpp` | Verlauf CPU-Last, Temperatur, WLAN-Signal, freier Speicher (2 h je Minute, 24 h je 5 min, nur RAM) für Werte → Verlauf |
 | `OnlineUpdate.h/.cpp` | Online-Update aus den GitHub-Releases (prüfen, laden, SHA-256), auch für Slaves mit anderem Chip |
 | `GithubCerts.h` | Root-Zertifikate für github.com / release-assets.githubusercontent.com |
+| `Matrix.h/.cpp` | Matrix-Sync: UDP start/stop/beat/hello, Rechenvorschrift, Rack-Fläche, Zeichnen |
 | `Buttons.h/.cpp` | externe Taster: Entprellen, kurz/lang, Pins im Flash (`btn`) |
 | `AppActions.cpp` | … Aktionen der Taster (Quittieren, Display an/aus, Modus, Seite, Helligkeit, Timer …) |
 | `Weather.h/.cpp` | Wetter von Open-Meteo, Quellen `wx_*` mit wechselndem Icon |
@@ -615,7 +640,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 ## Für Entwickler: Host-Tests
 
 Der Ordner `tests/` baut die Firmware für den PC (g++ mit AddressSanitizer/UndefinedBehaviorSanitizer) gegen
-Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 28 Testreihen laufen – vom RSS-Parser bis zum
+Attrappen für Arduino, WLAN, ESP-NOW, Flash usw. und lässt 29 Testreihen laufen – vom RSS-Parser bis zum
 kompletten Verbund aus Master und zwei Slaves. Voraussetzung: Linux oder WSL mit g++, git und `timeout`.
 
 ```
@@ -738,6 +763,7 @@ Jede Seite teilt sich die 96 px selbst auf. Mit 2–3 Diensten pro Seite passen 
 | `cmd/services` | JSON-Liste der Dienste | Dienste ersetzen (im Flash gespeichert) |
 | `cmd/scenes` | JSON wie `POST /api/scenes` | Verbund: Szenen-Tabelle setzen (Master, gespeichert) |
 | `cmd/beep` | `ack` / `info` / `ok` / `fehler` / `stoerung` / `alarm` | Störung quittieren (auch Timer und Müll-Erinnerung) bzw. Ton ausgeben |
+| `cmd/matrix` | `start` / `stop` / Zahl (Dauer in s) / JSON | **digitaler Regen** auf allen Geräten starten bzw. stoppen |
 | `cmd/timer` | `10` / `90s` / `4:30` / `stop` / `ack` | **Kurzzeit-Timer** starten (Zahl = Minuten), anhalten, Klingeln beenden |
 | `status` | `online`/`offline` (LWT, retained) | vom Display |
 | `info` | JSON mit IP und Hostname | vom Display |

@@ -27,6 +27,11 @@ int g_bootPin = 1;
 size_t g_largestBlock = 90000;
 uint32_t g_freeHeap = 234567;
 std::map<int, int> g_pinIn;
+#include "WiFiUdp.h"
+std::vector<UdpPkt> g_udpOut;
+std::deque<UdpPkt> g_udpIn;
+int g_udpBegins = 0;
+std::string g_udpGroup;
 std::vector<ToneEv> g_tones; uint32_t g_ledcF = 0;
 int g_ledcPin = -1;
 bool ledcAttach(uint8_t p, uint32_t f, uint8_t) { g_ledcF = f; g_ledcPin = p; return true; }

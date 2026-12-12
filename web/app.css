@@ -108,3 +108,5 @@ option.busy{color:#7d828c}
 .btg select,.btg input[type=text]{height:36px;padding:0 8px;font-size:14px}
 .btf{display:flex;gap:6px;min-width:0}.btf>select{flex:1;min-width:0;width:auto}.btf>.btn2{flex:0 0 auto}.btf>.btarg{flex:0 0 120px;width:120px}
 button.sm{padding:4px 10px;font-size:13px}
+.mxg{display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px 10px;align-items:center;margin-top:10px;max-width:440px}.mxg>span{color:var(--dim);font-size:13px}
+.mxg select{width:auto;justify-self:start;min-width:140px}.mxr{display:flex;align-items:center;gap:10px}.mxr input{flex:1;accent-color:var(--acc)}.mxr b{min-width:46px;font-variant-numeric:tabular-nums}

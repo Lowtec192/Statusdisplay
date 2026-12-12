@@ -182,6 +182,8 @@ public:
   // Aktionen (Taster): ack, display, mode, page, bright, timer, prio_clear, beep; Fehlertext oder ""
   String runAction(const String& act, const String& arg);
   void stepPage();                   // naechste Seite der Uebersicht (Auto-Wechsel: zur Uebersicht)
+  bool mxOnZone(size_t i, uint32_t now) const;   // digitaler Regen auf Zone i
+  void mxRackSync();                 // Lage im Rack an mx geben (Zonen = Master + Slaves)
   String modeBefore;                 // fuer "Display an/aus"
   std::function<void()> onTimerBeep;
   std::function<void()> onAck;        // "quittieren" (BOOT-Taste, REST, MQTT): auch Timer, Muell-Erinnerung
@@ -250,6 +252,7 @@ private:
   String mode = MODE;
   int brightOverride = -1;
   int curBright = -1;
+  int curSetB = -1;                  // zuletzt ans Display gegeben (mit beat)
   bool curOn = true;
   bool holdDark = false;
   bool schedOff = false;

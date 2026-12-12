@@ -35,6 +35,16 @@
  </div>
  <p class="muted" style="margin:8px 0 0">Läuft auf denselben Displays wie der Prio-Text. Am Ende blinkt „Zeit um!“ und der Summer meldet sich, bis quittiert wird (höchstens 1 min). Auch per MQTT <code>cmd/timer</code> („10“, „90s“, „stop“) oder REST <code>/api/timer</code>.</p>
 </section>
+<section id="secMx" class="noslave"><h2>Digitaler Regen<span class="muted" id="mxState" style="font-size:12px;text-transform:none;letter-spacing:0;font-weight:400"></span></h2>
+ <div class="row" style="margin-top:0"><button class="p" id="mxGo" onclick="mxStart()">Start</button><button id="mxStop" onclick="mxPost({action:'stop'})" disabled>Stopp</button>
+  <label class="il">für <select id="mxGrp"><option value="*">alle Geräte</option><option value="rack">nur dieses Rack</option></select></label></div>
+ <div class="mxg">
+  <span>Dauer</span><select id="mxDur"><option value="30">30 s</option><option value="60">1 min</option><option value="120">2 min</option><option value="300">5 min</option><option value="900">15 min</option><option value="0">bis Stopp</option></select>
+  <span>Tempo</span><div class="mxr"><input type="range" id="mxSpd" min="25" max="400" step="25" oninput="$('mxSpdV').textContent=this.value+' %'"><b id="mxSpdV"></b></div>
+  <span>Dichte</span><div class="mxr"><input type="range" id="mxDens" min="5" max="100" step="5" oninput="$('mxDensV').textContent=this.value+' %'"><b id="mxDensV"></b></div>
+ </div>
+ <p class="muted" id="mxPeers" style="margin:8px 0 0"></p>
+</section>
 <section class="full" id="secSvc"><h2>Dienste<label class="sw" title="Übersicht im Auto-Wechsel zeigen"><span>aktiv</span><input type="checkbox" id="swSvc" onchange="cmd({services_on:this.checked})"><i></i></label></h2>
  <div id="svcview"><table id="svc"></table>
   <div class="row"><button onclick="editStart()">Bearbeiten</button>
@@ -93,6 +103,20 @@ function toast(t){const e=$('toast');e.textContent=t;e.style.display='block';cle
 async function post(u,b){try{const r=await fetch(u,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
  const j=await r.json();toast(j.ok?'OK':('Fehler: '+(j.msg||r.status)));setTimeout(load,300)}catch(e){toast('Fehler: '+e)}}
 const cmd=b=>post('/api/cmd',b);
+// ---- Digitaler Regen (Matrix-Sync)
+let MX=null,MXinit=false;
+async function mxLoad(){if(document.hidden&&MX)return;try{const j=await (await fetch('/api/matrix')).json();MX=j;
+ if(!MXinit){MXinit=true;setSel('mxDur',j.dur);$('mxSpd').value=j.spd;$('mxDens').value=j.dens;$('mxSpdV').textContent=j.spd+' %';$('mxDensV').textContent=j.dens+' %';
+  $('mxGrp').options[1].value=j.group;$('mxGrp').options[1].textContent='nur Gruppe „'+j.group+'“'}
+ const r=j.run,on=j.active;$('mxStop').disabled=!on;
+ $('mxState').textContent=!j.enabled?' · ausgeschaltet (Einstellungen → Verbund)':on?` · läuft${r.src?' (von '+r.src+')':''}${r.dur?', noch '+Math.max(0,Math.ceil(r.dur-r.t/1000))+' s':''}`:r&&r.stopping?' · hört auf …':'';
+ const p=(j.peers||[]).map(x=>`${esc(x.src)}${x.kind&&x.kind!=='statusdisplay'?' ('+esc(x.kind)+')':''}`);
+ $('mxPeers').innerHTML=(j.rack&&j.rack.n>1?`Rack: ${j.rack.n} Displays, ${j.rack.W}×${j.rack.H} Punkte. `:'')+(p.length?'Im Netz: '+p.join(', ')+'.':'Noch keine anderen Geräte gemeldet (hello).')+(j.time_ok?'':' <span style="color:var(--warn)">Uhrzeit fehlt noch – Start geht erst mit NTP.</span>')}catch(e){}}
+async function mxPost(b){try{const j=await (await fetch('/api/matrix',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
+ if(!j.ok)toast('Regen: '+j.msg);setTimeout(mxLoad,300)}catch(e){toast('Fehler: '+e)}}
+function mxStart(){mxPost({action:'start',dur:+$('mxDur').value,spd:+$('mxSpd').value,dens:+$('mxDens').value,grp:$('mxGrp').value})}
+function setSel(id,v){const s=$(id);if([...s.options].some(o=>o.value==v))s.value=v}
+mxLoad();setInterval(mxLoad,2000);
 // ---- Timer
 let TM=null,TMend=0;
 $('tmQuick').innerHTML=[1,3,5,10,15,30].map(m=>`<button onclick="tmPost({min:${m},name:$('tmNm').value.trim()})">${m} min</button>`).join('');
