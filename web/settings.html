@@ -68,7 +68,8 @@
 <section id="secBtn" class="noslave" data-tab="hardware"><h2>Taster</h2>
  <p class="muted" style="margin:0 0 6px">Bis zu 4 Taster an freien Pins. Normal schaltet der Taster nach <b>GND</b> (interner Pull-up, keine weiteren Bauteile);
   „nach 3,3 V“ nutzt den internen Pull-down. <b>Lang</b> = ab 0,7 s gehalten, löst schon beim Halten aus; ohne Lang-Aktion zählt auch ein langer Druck als kurz.
-  Jeder Druck wird außerdem gemeldet: MQTT <code>button/1</code> … = <code>short</code>/<code>long</code> und an ioBroker.</p>
+  Jeder Druck wird außerdem gemeldet: MQTT <code>button/1</code> … = <code>short</code>/<code>long</code> und an ioBroker.
+  „ioBroker-Datenpunkt setzen“ schaltet z. B. eine Lampe direkt – ohne Skript; dafür muss das Display im ioBroker-Adapter esp32-4848s040 (ab 0.4.0) eingetragen sein.</p>
  <div id="btT"></div>
  <div class="row" data-live><button class="p" onclick="btSave()">Speichern</button><span class="muted" id="btInfo">Pins in Verwendung sind in der Liste markiert und gesperrt.</span></div>
 </section>
@@ -523,12 +524,15 @@ mxLoad();
 // ---- Taster
 let BT=null;
 const BTA=[['none','nur melden'],['ack','Quittieren (Störung, Timer, Müll)'],['display','Display an/aus'],['mode','Modus weiter'],['page','nächste Seite'],
- ['bright','Helligkeit weiter'],['timer','Timer starten/stoppen'],['prio_clear','Prio-Text löschen'],['beep','Ton spielen']];
-const BTARG={timer:'Dauer, z. B. 5 oder 4:30',beep:'Ton, z. B. info (ok, fehler, stoerung, alarm)'};
+ ['bright','Helligkeit weiter'],['timer','Timer starten/stoppen'],['prio_clear','Prio-Text löschen'],['beep','Ton spielen'],['iob','ioBroker-Datenpunkt setzen']];
+const BTARG={timer:'Dauer, z. B. 5 oder 4:30',beep:'Ton, z. B. info (ok, fehler, stoerung, alarm)',iob:'Wert, leer = umschalten (true/false), sonst z. B. 1, 21.5 oder Text'};
 async function btLoad(){try{BT=await (await fetch('/api/buttons')).json()}catch(e){return}btDraw()}
 function btActSel(i,k){const b=BT.buttons[i],v=b[k],a=b[k+'_arg']||'';
  return `<div class="btf"><select onchange="BT.buttons[${i}].${k}=this.value;btDraw()">${BTA.map(([x,t])=>`<option value="${x}" ${x===v?'selected':''}>${t}</option>`).join('')}</select>`+
-  (BTARG[v]?`<input type="text" class="btarg" value="${esc(a)}" placeholder="${BTARG[v].split(',')[0]}" title="${BTARG[v]}" oninput="BT.buttons[${i}].${k}_arg=this.value">`:'')+'</div>'}
+  (BTARG[v]?`<input type="text" class="btarg" value="${esc(a)}" placeholder="${BTARG[v].split(',')[0]}" title="${BTARG[v]}" oninput="BT.buttons[${i}].${k}_arg=this.value">`:'')+'</div>'+
+  (v==='iob'?`<div class="idrow" style="margin-top:6px"><input type="text" value="${esc(b[k+'_id']||'')}" placeholder="ioBroker-Datenpunkt, z. B. hue.0.flur.on" oninput="BT.buttons[${i}].${k}_id=this.value.trim()"><button class="sm" onclick="btPick(${i},'${k}')" title="im ioBroker-Objektbaum suchen">Auswählen</button></div>`:'')}
+function btPick(i,k){const b=BT.buttons[i];dpPick({cur:b[k+'_id']||'',write:true,label:'Taster '+(i+1)+(b.name?' ('+b.name+')':'')+(k==='long'?', lang':', kurz'),q:b.name||''},d=>{
+ b[k+'_id']=d.id;if(d.type!=='boolean'&&!(b[k+'_arg']||'').trim())toast('Kein Wahrheitswert – bitte den Wert eintragen, der gesetzt werden soll');btDraw()})}
 function btDraw(){if(!BT||!HW)return;
  for(let i=0;i<BT.max;i++)HWU['bt_p'+i]='Taster '+(i+1);
  $('btT').innerHTML=BT.buttons.map((b,i)=>
@@ -544,7 +548,7 @@ function btDraw(){if(!BT||!HW)return;
  BT.buttons.forEach((b,i)=>hwPinSel($('bt_p'+i),b.pin,true));hwMark();btStat()}
 function btStat(){if(!BT)return;BT.buttons.forEach((b,i)=>{const e=$('bt_s'+i);if(!e)return;
  e.innerHTML=b.pin<0?'nicht belegt':b.pressed?'<b style="color:var(--acc)">gedrückt</b>':b.count?`zuletzt ${b.last==='long'?'lang':'kurz'} vor ${dur(b.ago)} · ${b.count}×`:'noch nicht gedrückt'})}
-async function btSave(){const b={buttons:BT.buttons.map(x=>({pin:x.pin,high:!!x.high,name:(x.name||'').trim(),short:x.short,short_arg:(x.short_arg||'').trim(),long:x.long,long_arg:(x.long_arg||'').trim()}))};
+async function btSave(){const b={buttons:BT.buttons.map(x=>({pin:x.pin,high:!!x.high,name:(x.name||'').trim(),short:x.short,short_arg:(x.short_arg||'').trim(),long:x.long,long_arg:(x.long_arg||'').trim(),short_id:(x.short_id||'').trim(),long_id:(x.long_id||'').trim()}))};
  try{const j=await (await fetch('/api/buttons',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)})).json();
   toast(j.ok?'Taster gespeichert':'Taster: '+j.msg);if(j.ok)btLoad()}catch(e){toast('Fehler: '+e)}}
 async function btPress(i){try{await fetch('/api/buttons',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({press:i+1})});setTimeout(btPoll,300)}catch(e){}}

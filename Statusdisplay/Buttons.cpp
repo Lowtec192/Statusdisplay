@@ -1,16 +1,18 @@
 // Buttons.cpp - siehe Buttons.h
 #include "Buttons.h"
 #include "Board.h"
+#include "Iob.h"
 #include <Preferences.h>
 
 // Welche Aktion gilt? Lang nur, wenn fuer lang eine gewaehlt ist
-const String& buttonAction(const ButtonCfg& c, bool lng, const String** arg) {
+const String& buttonAction(const ButtonCfg& c, bool lng, const String** arg, const String** id) {
   bool l = lng && c.longAct != "none";
   if (arg) *arg = l ? &c.longArg : &c.shortArg;
+  if (id) *id = l ? &c.longId : &c.shortId;
   return l ? c.longAct : c.shortAct;
 }
 
-static const char* const ACTIONS[] = {"none", "ack", "display", "mode", "page", "bright", "timer", "prio_clear", "beep"};
+static const char* const ACTIONS[] = {"none", "ack", "display", "mode", "page", "bright", "timer", "prio_clear", "beep", "iob"};
 static const uint32_t DEBOUNCE_MS = 25;
 
 bool Buttons::validAction(const String& a) {
@@ -27,6 +29,7 @@ String Buttons::actionText(const String& a, const String& arg) {
   if (a == "timer") return "Timer " + arg;
   if (a == "prio_clear") return "Prio-Text weg";
   if (a == "beep") return "Ton " + arg;
+  if (a == "iob") return "ioBroker " + (arg.length() ? arg : String("umschalten"));
   return "nur melden";
 }
 
@@ -57,6 +60,8 @@ void Buttons::load() {
     c.longAct = o["long"] | "none";
     c.shortArg = o["short_arg"] | "";
     c.longArg = o["long_arg"] | "";
+    c.shortId = o["short_id"] | "";
+    c.longId = o["long_id"] | "";
     if (!validAction(c.shortAct)) c.shortAct = "none";
     if (!validAction(c.longAct)) c.longAct = "none";
   }
@@ -77,6 +82,8 @@ void Buttons::save() {
     o["long"] = c.longAct;
     if (c.shortArg.length()) o["short_arg"] = c.shortArg;
     if (c.longArg.length()) o["long_arg"] = c.longArg;
+    if (c.shortAct == "iob" && c.shortId.length()) o["short_id"] = c.shortId;
+    if (c.longAct == "iob" && c.longId.length()) o["long_id"] = c.longId;
   }
   String js;
   serializeJson(d, js);
@@ -181,6 +188,14 @@ String Buttons::configure(JsonVariantConst d) {
     c.shortArg.trim();
     c.longArg.trim();
     if (c.shortArg.length() > 20 || c.longArg.length() > 20) return who + "Zusatz zu lang";
+    c.shortId = o["short_id"] | "";
+    c.longId = o["long_id"] | "";
+    c.shortId.trim();
+    c.longId.trim();
+    if (c.shortAct != "iob") c.shortId = "";
+    if (c.longAct != "iob") c.longId = "";
+    if ((c.shortAct == "iob" && !Iob::validId(c.shortId)) || (c.longAct == "iob" && !Iob::validId(c.longId)))
+      return who + "ioBroker-Datenpunkt fehlt oder ungueltig";
     i++;
   }
   for (int k = 0; k < MAX_BUTTONS; k++) cfg[k] = n[k];
@@ -204,12 +219,22 @@ void Buttons::stateJson(JsonObject o, uint32_t now) const {
     x["short_arg"] = c.shortArg;
     x["long"] = c.longAct;
     x["long_arg"] = c.longArg;
+    if (c.shortId.length()) x["short_id"] = c.shortId;
+    if (c.longId.length()) x["long_id"] = c.longId;
     x["pressed"] = c.pin >= 0 && st[i].down;
     x["count"] = st[i].count;
     if (st[i].count) {
       x["last"] = st[i].lastLong ? "long" : "short";
       x["ago"] = (now - st[i].lastT) / 1000;
     }
+  }
+}
+
+void Buttons::iobIds(std::vector<String>& out) const {
+  for (auto& c : cfg) {
+    if (c.pin < 0) continue;
+    if (c.shortAct == "iob" && c.shortId.length()) out.push_back(c.shortId);
+    if (c.longAct == "iob" && c.longId.length()) out.push_back(c.longId);
   }
 }
 

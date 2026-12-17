@@ -1,10 +1,12 @@
 # Status-Display (Arduino) – XIAO ESP32-C6 / ESP32-S3 + 3× 4-fach MAX7219 (96×8)
 
 
-Für ioBroker gibt es zusätzlich einen eigenen Adapter (`iobroker.statusdisplay`, ab Firmware 3.16). Er spricht
-direkt die REST-API an, braucht kein MQTT und kein Skript, holt Anzeige, Störungen, Dienste, Sensoren und Slaves
-als Datenpunkte und schickt Werte beliebiger Datenpunkte an die Dienste. Installation und Datenpunkte stehen in
-seiner eigenen README.
+Für ioBroker gibt es einen eigenen Adapter: [**esp32-4848s040**](https://github.com/Lowtec192/ioBroker.esp32-4848s040)
+ab 0.4.0 – derselbe wie für das Wandpanel, mehrere Geräte je Instanz, jedes unter seiner Seriennummer. Er braucht
+kein MQTT und kein Skript, holt Anzeige, Störungen, Dienste, Sensoren und Slaves als Datenpunkte, und ab Firmware 3.35
+wählst du **direkt am Display** (Dienste, Taster), welche ioBroker-Datenpunkte angezeigt bzw. geschaltet werden – mit
+Suche im Objektbaum (siehe [ioBroker](#iobroker)). Der frühere Adapter `iobroker.statusdisplay` wird nicht mehr
+weiterentwickelt; wie man umzieht, steht in der README des neuen Adapters.
 
 ## Schnellstart ohne Arduino IDE
 
@@ -43,6 +45,7 @@ Ausschalten (z. B. für einen eigenen Fork ohne Releases): `FW_REPO ""` in `conf
 2. **Bibliotheken** (Bibliotheksverwalter):
    - **PubSubClient** von Nick O'Leary
    - **ArduinoJson** von Benoit Blanchon (**Version 7.x**; mit 6.x bricht das Kompilieren mit einem klaren Hinweis ab)
+   - **WebSockets** von Markus Sattler (ab Firmware 3.35, für den ioBroker-Adapter)
 3. Ordner `Statusdisplay` öffnen (`Statusdisplay.ino`). In `config.h` musst du nichts ändern: WLAN, MQTT, Dienste,
    **Hardware** (Anzahl Module, Ausrichtung, LED-Farbe für die Vorschau, Pins) und **Zugang** (Benutzer/Passwort) stellst du in der Web-UI ein.
    Die Werte in `config.h` sind nur noch die Werkseinstellung, so passt **eine Firmware für alle Geräte**.
@@ -505,6 +508,7 @@ nichts gewählt, zählt auch ein langer Druck als kurz.
 | Timer starten/stoppen | Kurzzeit-Timer mit der eingetragenen Dauer (z. B. `5`, `4:30`); läuft er, wird er gestoppt bzw. quittiert |
 | Prio-Text löschen | wie `cmd/prio_clear` |
 | Ton spielen | `info` / `ok` / `fehler` / `stoerung` / `alarm` |
+| ioBroker-Datenpunkt setzen | setzt einen Datenpunkt in ioBroker (z. B. Licht an/aus) – Datenpunkt mit „Auswählen“ im Objektbaum suchen, Wert leer = umschalten (`true`/`false`), sonst z. B. `1`, `21.5` oder Text. Braucht den Adapter esp32-4848s040 ab 0.4.0 |
 
 Jeder Druck wird zusätzlich gemeldet: MQTT `<base>/button/<n>` = `short` / `long` (nicht retained) und in
 `/api/status` unter `buttons` (Zähler, für den ioBroker-Adapter). Ohne Taster testen: `POST /api/buttons {"press":1}`.
@@ -547,6 +551,33 @@ damit auch ohne Sensor verfügbar. Gespeichert wird nur der Name, nicht jeder We
 Namen mit passendem Dienst bzw. Sensorwerte, die als Quelle genutzt werden, sind automatisch vor dem Verdrängen geschützt.
 „Liste leeren“ lässt gemerkte Einträge stehen. API: `POST /api/pin` mit `{"list":"inbox"|"sensor","key":"…","pin":true|false}`.
 
+## ioBroker
+
+Ab Firmware 3.35 hält der Adapter [esp32-4848s040](https://github.com/Lowtec192/ioBroker.esp32-4848s040) (ab 0.4.0)
+eine WebSocket-Verbindung auf **Port 81** – dasselbe Protokoll wie beim Wandpanel. Display im Adapter eintragen
+(oder „Im Netz suchen“), fertig. Dann:
+
+- **Dienste mit ioBroker-Datenpunkt** (Quelle „ioBroker-Datenpunkt …“): Das Display meldet dem Adapter, welche
+  Datenpunkte es braucht, der Adapter schickt jede Änderung sofort. Mit „…“ öffnet sich die Suche im Objektbaum
+  (ID, Name, Raum, Adapter; „nur passende“ zeigt beim Balken/Verlauf nur Zahlen). Einheit und Grenzen werden
+  übernommen. Solange der Adapter verbunden ist, gilt der Wert als aktuell – das Timeout greift erst, wenn er weg ist.
+- **Taster** mit der Aktion „ioBroker-Datenpunkt setzen“ schalten direkt etwas in ioBroker.
+- **Änderungen** am Display (Modus, Seite, Prio-Text, Störung, Timer, Tasterdruck, Regen …) meldet es dem Adapter
+  sofort („poke“), der holt sich dann `/api/status`. Sonst fragt er alle 10 s.
+
+Die Suche und die Anmeldung laufen nur auf dem Master bzw. Einzelgerät; Slaves bekommen ihre Werte vom Master.
+Der WebSocket nimmt den API-Schlüssel oder Benutzer/Passwort der Web-Oberfläche; ist die Anmeldung aus, darf jeder.
+
+| Nachricht | Richtung | Bedeutung |
+|---|---|---|
+| `{"t":"hello","role":"adapter","key":"…","user":"…","pass":"…"}` | Adapter → Display | Anmeldung (Web-UI: `role:"ui"`, `key` aus `/api/wstoken`) |
+| `{"t":"info","device":"statusdisplay","version":"3.35","name":"…","serial":"A1B2C3","ids":[…]}` | Display → Client | Antwort auf hello |
+| `{"t":"ids","ids":[…]}` | Display → Adapter | Dienste/Taster geändert: neu abonnieren |
+| `{"t":"vals","v":{…}}`, `{"t":"val","id":"…","val":"…"}` | Adapter → Display | Werte (immer als Text) |
+| `{"t":"set","id":"…","val":"…"}` | Display → Adapter | Taster setzt einen Datenpunkt |
+| `{"t":"poke"}` | Display → Adapter | Zustand geändert, bitte `/api/status` holen (höchstens 1× je Sekunde) |
+| `{"t":"objq","to":2,"max":6000,…}` / `{"t":"objr","to":2,…}` | Web-UI ↔ Adapter (über das Display) | Datenpunkt-Suche |
+
 ## REST-API
 
 Alles, was per MQTT geht, geht auch per HTTP. `GET /api` liefert die Liste aller Endpunkte.
@@ -580,10 +611,11 @@ ioBroker oder Shortcuts gleichermaßen. `1/0`, `true/false`, `on/off` werden als
 | `GET/POST /api/buttons` | Taster: `{"buttons":[{"pin":0,"high":false,"name":"Flur","short":"ack","long":"timer","long_arg":"10"}]}`, `{"press":1,"long":false}` löst einen Druck aus |
 | `GET/POST /api/timer` | Kurzzeit-Timer: `{"min":10,"name":"Tee"}`, `{"time":"4:30"}`, `{"add":60}`, `{"action":"stop"\|"ack"}`; `GET ?start=10m` |
 | `GET /api/inbox` | zuletzt per MQTT/REST empfangene svc-Werte (`POST` leert) |
+| `GET /api/wstoken` | Anmeldung der Web-Oberfläche am WebSocket (Port 81) für die Datenpunkt-Auswahl |
 
 Fertige Beispiele mit deinem Gerätenamen und Schlüssel stehen auf der Einstellungsseite.
-Im Netz meldet sich das Display per mDNS als `_http._tcp` mit den TXT-Einträgen `device=statusdisplay` und
-`version=<Firmware>` – darüber findet der ioBroker-Adapter es mit „Suchen“.
+Im Netz meldet sich das Display per mDNS als `_http._tcp` mit den TXT-Einträgen `device=statusdisplay`,
+`version=<Firmware>` und (Master/Einzelgerät) `ws=81` – darüber findet der ioBroker-Adapter es mit „Suchen“.
 CORS ist offen (`Access-Control-Allow-Origin: *`), damit ein Browser-Dashboard auf einem anderen Server
 das Display direkt abfragen kann. Antworten: `200 {"ok":true}`, Fehler `400`/`404` mit `msg`, ohne Zugang `401`.
 
@@ -636,6 +668,7 @@ Während eines Updates zeigt das Display einen Fortschrittsbalken. Schlägt das 
 | `Web.h/.cpp` | Web-Server, REST-API (mit API-Schlüssel, CORS), Browser-Update, ArduinoOTA |
 | `WebAssets.h` | Bedienoberfläche gzip-gepackt, **erzeugt** aus `web/` (siehe unten) |
 | `Json.h` | bindet ArduinoJson ein und prüft die Versionen (ArduinoJson 7, Boardpaket 3+) |
+| `Iob.h/.cpp` | Verbindung zum ioBroker-Adapter per WebSocket (Port 81): Datenpunkte der Dienste/Taster, Werte, Suche, poke |
 
 ## Für Entwickler: Host-Tests
 
@@ -720,7 +753,9 @@ ist nur noch die Werkseinstellung für den ersten Start und den Knopf „Werksei
   nach einem Neustart neu; in der Web-UI steht er als kleine Kurve neben dem Wert
 - **Timeout**: so viele Sekunden ohne Update, dann gilt der Wert als veraltet; 0 = nie
 - **Einheit / Stellen** (nur Typ Wert/Text): z. B. `°`, `%`, `µg` und 0–2 Nachkommastellen, „auto“ wählt selbst
-- **Quelle** (Auswahlliste): „MQTT / REST“ oder ein Messwert von Rack-Sensor, Feinstaubsensor oder openSenseMap
+- **Quelle** (Auswahlliste): „MQTT / REST“, ein **ioBroker-Datenpunkt** (ab 3.35, mit „…“ im Objektbaum suchen,
+  dazu wie der Wert gilt: automatisch, als Zahl, als Text, Zustand oder Zustand umgekehrt) oder ein Messwert von
+  Rack-Sensor, Feinstaubsensor, openSenseMap, Wetter, Müllkalender oder 3D-Drucker
 
 Werte stehen in der großen 5×7-Schrift, wenn sie neben das Icon passen, sonst groß ohne Icon. Die 3×5-Minischrift
 gibt es nur als Notlösung. Am besten lesbar sind 3 Dienste (32 px je Feld), 4 gehen gut, 5–6 nur noch mit kurzen Werten. Werte bleiben erhalten, wenn du die Liste umbaust.

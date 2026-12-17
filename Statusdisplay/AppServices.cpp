@@ -7,6 +7,7 @@
 #include "Json.h"
 #include <Preferences.h>
 #include "Schedule.h"
+#include "Iob.h"
 #include <time.h>
 #include <algorithm>
 
@@ -94,6 +95,16 @@ String App::setServices(const String& json, bool persist) {
     st.cfg.src = o["src"] | "";
     st.cfg.src.trim();
     if (st.cfg.src.length() > 32) return "'" + st.cfg.key + "': Quelle zu lang";
+    st.cfg.iob = o["iob"] | "";
+    st.cfg.iob.trim();
+    if (st.cfg.iob.length()) {
+      if (!Iob::validId(st.cfg.iob)) return "'" + st.cfg.key + "': ioBroker-Datenpunkt ungueltig (ohne Leerzeichen, max. " + String(IOB_ID_MAX) + " Zeichen)";
+      st.cfg.src = "";                                 // eine Quelle reicht
+      String m = o["iob_mode"] | "auto";
+      st.cfg.iobMode = IOB_AUTO;
+      for (uint8_t k = IOB_AUTO; k <= IOB_INVERT; k++)
+        if (m == iobModeName(k)) st.cfg.iobMode = k;
+    }
     // vorhandene Werte uebernehmen, wenn der Dienst schon existierte
     for (auto& old : svc)
       if (old.cfg.key == st.cfg.key) {
@@ -363,8 +374,117 @@ void App::servicesJson(JsonObject root) {
     o["timeout"] = st.cfg.timeout;
     o["page"] = st.cfg.page;
     if (st.cfg.src.length()) o["src"] = st.cfg.src;
+    if (st.cfg.iob.length()) {
+      o["iob"] = st.cfg.iob;
+      o["iob_mode"] = iobModeName(st.cfg.iobMode);
+    }
     if (st.cfg.dec >= 0) o["dec"] = st.cfg.dec;
     if (st.cfg.unit.length()) o["unit"] = st.cfg.unit;
     if (st.cfg.type == SVC_GRAPH) o["span"] = st.cfg.span;
   }
+}
+
+// ============================================================ ioBroker (Adapter per WebSocket)
+const char* App::iobModeName(uint8_t m) {
+  static const char* const N[] = {"auto", "value", "text", "status", "invert"};
+  return m <= IOB_INVERT ? N[m] : N[0];
+}
+
+// Zustand aus einem Text: ok / warn / err, leer = passt nicht
+static String iobStatus(const String& v) {
+  String l = v;
+  l.trim();
+  l.toLowerCase();
+  static const char* const OK[] = {"ok", "true", "on", "an", "ein", "online", "yes", "ja"};
+  static const char* const WARN[] = {"warn", "warning", "warnung"};
+  static const char* const ERR[] = {"err", "error", "fehler", "false", "off", "aus", "offline", "no", "nein"};
+  for (auto w : OK) if (l == w) return "ok";
+  for (auto w : WARN) if (l == w) return "warn";
+  for (auto w : ERR) if (l == w) return "err";
+  char* end = nullptr;
+  double d = strtod(l.c_str(), &end);
+  if (l.length() && end && *end == 0) return d != 0 ? "ok" : "err";
+  return "";
+}
+
+// Gleiche Regeln wie frueher toPayload() im Adapter statusdisplay; der Wert kommt hier immer als Text
+// (true/false, Zahl mit Punkt, Text, Objekte als JSON)
+bool App::iobPayload(const String& val, uint8_t mode, String& out) {
+  JsonDocument d;
+  switch (mode) {
+    case IOB_TEXT:
+      d["t"] = val;
+      out = "";
+      serializeJson(d, out);
+      return true;
+    case IOB_STATUS:
+    case IOB_INVERT: {
+      String s = iobStatus(val);
+      if (!s.length()) return false;
+      if (mode == IOB_INVERT) s = s == "ok" ? "err" : s == "err" ? "ok" : s;
+      out = s;
+      return true;
+    }
+    case IOB_VALUE: {
+      String l = val;
+      l.trim();
+      l.toLowerCase();
+      if (l == "true" || l == "false") { out = l == "true" ? "1" : "0"; return true; }
+      l.replace(',', '.');
+      char* end = nullptr;
+      double f = strtod(l.c_str(), &end);
+      if (!l.length() || !end || *end != 0 || f != f) return false;
+      out = l;
+      return true;
+    }
+    default: {                                     // automatisch
+      String l = val;
+      l.trim();
+      if (!l.length()) { out = "{\"t\":\"\"}"; return true; }
+      if (l == "true") { out = "ok"; return true; }
+      if (l == "false") { out = "err"; return true; }
+      if (l.startsWith("{") || l.startsWith("[")) {   // Objekt aus ioBroker: als Text zeigen
+        d["t"] = l;
+        out = "";
+        serializeJson(d, out);
+        return true;
+      }
+      out = val;
+      return true;
+    }
+  }
+}
+
+void App::putIob(const String& id, const String& val) {
+  bool any = false;
+  for (auto& st : svc) {
+    if (st.cfg.iob != id) continue;
+    String p;
+    if (!iobPayload(val, st.cfg.iobMode, p)) {
+      Serial.printf("[iob] %s: Wert '%s' passt nicht zu '%s'\n", st.cfg.key.c_str(), val.c_str(), iobModeName(st.cfg.iobMode));
+      continue;
+    }
+    st.update(p);
+    any = true;
+  }
+  if (any) forceAll();
+}
+
+void App::iobIds(std::vector<String>& out) const {
+  for (auto& st : svc)
+    if (st.cfg.iob.length()) out.push_back(st.cfg.iob);
+}
+
+void App::iobFresh(uint32_t now) {
+  for (auto& st : svc)
+    if (st.cfg.iob.length() && st.everSeen) st.seen = now;
+}
+
+String App::pokeSig() const {
+  String s = mode + "|" + screen + "|" + String(zones.size() ? zones[0].page : 0) + "|" + prioText + "|" +
+             String((int)prioBlink) + String((int)svcOn) + String((int)textOn) + "|" + String(brightOverride) + "|" +
+             String((int)curOn) + String((int)schedOff) + String(schedRule) + "|" + String((int)scrollMs) + "|" +
+             String((int)timerRunning()) + String((int)timerRinging()) + "|" + alarmText;
+  for (auto& z : ownPrio) s += "|" + z.first + "=" + z.second.t;
+  return s;
 }

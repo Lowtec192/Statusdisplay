@@ -418,6 +418,7 @@ void App::stateJson(JsonObject o) {
     s["icon"] = svc[i].iconName();               // ggf. aus dem Wert (Wetter)
     s["type"] = typeName(svc[i].cfg.type);
     if (svc[i].cfg.src.length()) s["src"] = svc[i].cfg.src;
+    if (svc[i].cfg.iob.length()) s["iob"] = svc[i].cfg.iob;
     s["page"] = svc[i].cfg.page;
     s["label"] = svc[i].label();
     if (svc[i].hasV) s["v"] = svc[i].v;

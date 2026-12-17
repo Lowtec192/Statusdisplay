@@ -5,11 +5,13 @@
 // Ist fuer "lang" keine Aktion gewaehlt, zaehlt auch ein langer Druck als kurz.
 // Jeder Druck wird ausserdem gemeldet: MQTT <base>/button/<n> = "short"/"long" (nicht retained) und
 // /api/status "buttons" (Zaehler, fuer ioBroker).
-// Aktionen: none (nur melden), ack, display, mode, page, bright, timer (arg: Dauer), prio_clear, beep (arg: Ton)
+// Aktionen: none (nur melden), ack, display, mode, page, bright, timer (arg: Dauer), prio_clear, beep (arg: Ton),
+// iob (ioBroker-Datenpunkt setzen, ab 3.35: id = Datenpunkt, arg = Wert, leer/"toggle" = umschalten)
 // Flash "btn": p0..p3 (u8, GPIO), cfg (JSON mit dem Rest).
 #pragma once
 #include <Arduino.h>
 #include <functional>
+#include <vector>
 #include "Json.h"
 
 #define MAX_BUTTONS 4
@@ -21,6 +23,7 @@ struct ButtonCfg {
   String name;
   String shortAct = "none", longAct = "none";
   String shortArg, longArg;
+  String shortId, longId;       // Aktion "iob": ioBroker-Datenpunkt
 };
 
 class Buttons {
@@ -36,6 +39,8 @@ public:
   void statusJson(JsonArray a, uint32_t now) const;
   const char* userOf(int gpio) const;           // "Taster 2" o. ae., nullptr = frei
   bool any() const;
+  uint32_t pressCount() const { uint32_t n = 0; for (auto& s : st) n += s.count; return n; }
+  void iobIds(std::vector<String>& out) const;   // Datenpunkte der Aktion "iob" (fuer "umschalten")
   static bool validAction(const String& a);
   static String actionText(const String& a, const String& arg);
 
@@ -54,4 +59,4 @@ private:
 };
 
 extern Buttons buttons;
-const String& buttonAction(const ButtonCfg& c, bool lng, const String** arg);
+const String& buttonAction(const ButtonCfg& c, bool lng, const String** arg, const String** id = nullptr);

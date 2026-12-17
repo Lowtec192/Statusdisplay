@@ -35,6 +35,7 @@
 #include "Waste.h"
 #include "Buttons.h"
 #include "Matrix.h"
+#include "Iob.h"
 #include <Preferences.h>
 #if WDT_SEC
 #include <esp_task_wdt.h>
@@ -183,9 +184,10 @@ void setup() {
   buttons.begin();
   buttons.onPress = [](int i, bool lng) {
     const String* arg = nullptr;
-    const String& act = buttonAction(buttons.cfg[i], lng, &arg);
+    const String* id = nullptr;
+    const String& act = buttonAction(buttons.cfg[i], lng, &arg, &id);
     net.publish(("button/" + String(i + 1)).c_str(), lng ? "long" : "short", false);
-    String e = app.runAction(act, *arg);
+    String e = act == "iob" ? iob.set(*id, *arg) : app.runAction(act, *arg);
     if (e.length()) Serial.printf("[taster] %d: %s\n", i + 1, e.c_str());
   };
   app.onAck = []() {                             // Quittieren (BOOT-Taste, REST, MQTT) beendet auch Timer und Muell-Erinnerung
@@ -249,6 +251,20 @@ void setup() {
     if (alerts.evPrinter && verbund.role != ROLE_SLAVE) klip.faults(out);   // 3D-Drucker: Fehler/pausiert
   };
   app.onPrio = []() { alerts.prioStarted(); };
+  // ioBroker-Adapter (WebSocket, startet mit dem Webserver): Dienste und Taster mit Datenpunkten
+  iob.serial = verbund.serial;
+  iob.collectIds = [](std::vector<String>& out) { app.iobIds(out); buttons.iobIds(out); };
+  iob.onValue = [](const String& id, const String& val) { app.putIob(id, val); };
+  iob.sig = []() {
+    return app.pokeSig() + "|" + String((int)alerts.list().size()) + String((int)alerts.pending()) + "|" +
+           String(buttons.pressCount()) + "|" + String((int)mx.run.active) + "|" + String((int)waste.reminding());
+  };
+  iob.adapterAuth = [](const String& key, const String& user, const String& pass) {
+    if (!settings.webAuth || !settings.webPass.length()) return true;        // Anmeldung aus
+    if (settings.apiKey.length() && key == settings.apiKey) return true;
+    return user.length() && user == settings.webUser && pass == settings.webPass;
+  };
+  iob.uiOpen = []() { return !settings.webAuth || !settings.webPass.length(); };
   web.begin();
 
 #if WDT_SEC
@@ -305,6 +321,14 @@ void loop() {
   uint32_t now = millis();
   lapUs = workStart;
   web.loop();
+  iob.loop(now);                         // ioBroker-Adapter (WebSocket)
+  {
+    static uint32_t tFresh = 0;
+    if (now - tFresh >= 2000) {
+      tFresh = now;
+      if (iob.adapterConnected()) app.iobFresh(now);   // Werte aus ioBroker gelten, solange der Adapter da ist
+    }
+  }
   lap(LOAD_WEB);
   if (web.updating()) {                  // Update laeuft: Anzeige gehoert dem Fortschrittsbalken
 #if WDT_SEC

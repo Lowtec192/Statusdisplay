@@ -61,7 +61,8 @@ inline char ledColor(int c) { return (c == 'r' || c == 'g' || c == 'b' || c == '
 // Speicherwaechter: Neustart, wenn eine Minute lang weniger frei ist bzw. der groesste Block kleiner ist
 #define MEM_GUARD_FREE  (24 * 1024)
 #define MEM_GUARD_BLOCK (10 * 1024)
-#define FW_VERSION "3.34"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
+#define FW_VERSION "3.35"   // bei jeder Auslieferung hochzaehlen; dazu kommt automatisch eine Build-Kennung
+#define IOB_WS_PORT   81         // WebSocket fuer den ioBroker-Adapter (esp32-4848s040 ab 0.4.0) und die Datenpunkt-Auswahl
 
 // Online-Update: GitHub-Repo mit den Releases (release.json + .bin je Board). "" = Online-Update aus.
 #define FW_REPO "Lowtec192/Statusdisplay"

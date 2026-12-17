@@ -22,6 +22,7 @@
 #include "Waste.h"
 #include "Buttons.h"
 #include "Matrix.h"
+#include "Iob.h"
 #include <esp_ota_ops.h>
 #include <esp_heap_caps.h>
 #include <Preferences.h>
@@ -223,6 +224,10 @@ void WebUi::startServer() {
   MDNS.addService("http", "tcp", 80);
   MDNS.addServiceTxt("http", "tcp", "device", "statusdisplay");   // damit der ioBroker-Adapter es findet
   MDNS.addServiceTxt("http", "tcp", "version", FW_VERSION);
+  if (verbund.role != ROLE_SLAVE) {      // ioBroker-Adapter und Datenpunkt-Auswahl (Slaves: alles ueber den Master)
+    iob.begin(IOB_WS_PORT);
+    MDNS.addServiceTxt("http", "tcp", "ws", String(IOB_WS_PORT).c_str());
+  }
   if (settings.otaOn) {
     ArduinoOTA.begin();                  // Netzwerk-Port in der Arduino IDE
     MDNS.enableArduino(3232, settings.otaPass.length() > 0);
@@ -644,6 +649,18 @@ void WebUi::startServer() {
     reply(!err.length(), err);
   });
   // Digitaler Regen (Matrix-Sync)
+  server.on("/api/wstoken", HTTP_GET, [this]() {   // Web-UI: Anmeldung am WebSocket (Datenpunkt-Auswahl)
+    if (!auth()) return;
+    JsonDocument d;
+    d["token"] = iob.token();
+    d["port"] = iob.port();
+    d["running"] = iob.running();
+    d["adapter"] = iob.adapterConnected();
+    String s;
+    serializeJson(d, s);
+    server.sendHeader("Cache-Control", "no-store");
+    server.send(200, "application/json", s);
+  });
   server.on("/api/matrix", HTTP_GET, [this]() {
     if (!auth()) return;
     JsonDocument doc;
@@ -829,6 +846,7 @@ void WebUi::handleState() {
   JsonObject lk = doc["link"].to<JsonObject>();
   lk["role"] = verbund.role == ROLE_MASTER ? "master" : verbund.role == ROLE_SLAVE ? "slave" : "solo";
   lk["serial"] = verbund.serial;
+  if (iob.running()) iob.statusJson(doc["iob"].to<JsonObject>(), millis());
   String s;
   serializeJson(doc, s);
   server.send(200, "application/json", s);
@@ -906,6 +924,7 @@ void WebUi::handleStatus() {
   }
   if (app.timerRunning() || app.timerRinging()) app.timerJson(doc["timer"].to<JsonObject>(), now);
   if (buttons.any()) buttons.statusJson(doc["buttons"].to<JsonArray>(), now);
+  if (iob.running()) iob.statusJson(doc["iob"].to<JsonObject>(), now);
   if (verbund.role != ROLE_SLAVE) {
     JsonObject m = doc["matrix"].to<JsonObject>();
     m["active"] = mx.run.active && !mx.run.stopping;
@@ -1142,6 +1161,7 @@ void WebUi::handleApiIndex() {
     {"GET|POST /api/timer", "Kurzzeit-Timer: {\"min\":10,\"name\":\"Pizza\"} | {\"sec\":90} | {\"time\":\"4:30\"} | {\"add\":60} | {\"action\":\"stop\"|\"ack\"}; GET ?start=10m"},
     {"GET|POST /api/matrix", "Regen: {\"action\":\"start\",\"dur\":60,\"spd\":100,\"dens\":60,\"grp\":\"*\"} | {\"action\":\"stop\",\"fade\":1000} | Einstellungen enabled/net/broadcast/gap/hello/group"},
     {"GET|POST /api/buttons", "Taster: {\"buttons\":[{\"pin\":0,\"name\":\"Flur\",\"short\":\"ack\",\"long\":\"timer\",\"long_arg\":\"10\"}]} | {\"press\":1,\"long\":false}"},
+    {"GET /api/wstoken", "Anmeldung am WebSocket (Port 81) fuer die Datenpunkt-Auswahl; den ioBroker-Adapter beschreibt die README"},
     {"GET /api/backup", "alle Einstellungen als JSON-Datei (enthaelt Passwoerter)"},
     {"POST /api/restore", "Sicherung einspielen: {\"backup\":{...},\"net\":false,\"link\":false} -> Neustart"},
     {"POST /api/reboot", "Neustart"},

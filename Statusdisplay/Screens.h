@@ -29,7 +29,10 @@ struct ServiceCfg {
   uint8_t page = 1;      // Uebersichtsseite 1..MAX_PAGES
   String src;            // Quelle: Messwert vom Feinstaubsensor (z.B. "SDS_P2"), leer = MQTT/REST
   uint16_t span = 60;    // Verlauf: Zeitraum in Minuten (15..1440)
+  String iob;            // ioBroker-Datenpunkt (ueber den Adapter, ab 3.35), leer = keiner
+  uint8_t iobMode = 0;   // wie der Wert gilt: IOB_AUTO .. IOB_INVERT
 };
+enum IobMode : uint8_t { IOB_AUTO = 0, IOB_VALUE, IOB_TEXT, IOB_STATUS, IOB_INVERT };
 
 struct PageCfg {
   String name;           // wird beim Seitenwechsel kurz eingeblendet (leer = nicht)
@@ -165,6 +168,14 @@ public:
   String setScrollMs(int ms);
   uint16_t speedOf(uint16_t s) const { return s ? s : scrollMs; }
   static bool speedOk(int ms) { return ms >= SCROLL_MIN && ms <= SCROLL_MAX; }
+  // ioBroker (Adapter per WebSocket): Wert eines Datenpunkts an die Dienste, die ihn nutzen
+  void putIob(const String& id, const String& val);
+  void iobIds(std::vector<String>& out) const;
+  void iobFresh(uint32_t now);       // Adapter verbunden: zugeordnete Dienste gelten als aktuell
+  // Text fuer den Dienst aus einem ioBroker-Wert (wie frueher der Adapter); false = passt nicht
+  static bool iobPayload(const String& val, uint8_t mode, String& out);
+  static const char* iobModeName(uint8_t m);
+  String pokeSig() const;            // Abdruck des Zustands fuer ioBroker (aendert er sich: neu abfragen)
   bool hasService(const String& key) const {
     for (auto& s : svc) if (s.cfg.key == key) return true;
     return false;

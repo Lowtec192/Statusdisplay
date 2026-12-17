@@ -192,7 +192,7 @@ function render(){const s=st,a=s.app,r=s.rss;
  const master=s.link&&s.link.role==='master';$('secScn').style.display=master?'':'none';
  if(master&&(!SC||(ZN&&ZN.length!==SCZ.length)))scLoad();if(SC)scMark(a.scene_step);
  const svRow=v=>
-  `<tr class="${v.stale?'stale':''}"><td>${icoSvg(v.icon,16)} ${esc(v.key)}${v.src?` <span class="muted">← ${esc(v.src)}</span>`:''}</td><td>${esc(v.label)}${v.hist?' '+spark(v.hist,v.span):''}</td>`+
+  `<tr class="${v.stale?'stale':''}"><td>${icoSvg(v.icon,16)} ${esc(v.key)}${v.src?` <span class="muted">← ${esc(v.src)}</span>`:v.iob?` <span class="muted" title="${esc(v.iob)}">← ioBroker</span>`:''}</td><td>${esc(v.label)}${v.hist?' '+spark(v.hist,v.span):''}</td>`+
   `<td>${svStat(v)}</td><td>${dur(v.age)}</td></tr>`;
  // Status: eigener Zustand (ok/warn/err) wenn mitgeschickt, sonst ob der Wert noch frisch ankommt
  const svStat=v=>v.stale?`<span class="dot"></span>${v.label==='--'?'kein Wert':'veraltet'}`:
@@ -227,8 +227,9 @@ const SNAME={SDS_P1:'PM10',SDS_P2:'PM2,5',SPS30_P0:'PM1',SPS30_P1:'PM10',SPS30_P
  SHT3X_humidity:'Luftfeuchte',DHT22_temperature:'Temperatur',DHT22_humidity:'Luftfeuchte',signal:'WLAN-Signal',
  samples:'Messzyklen',min_micro:'min. Zykluszeit',max_micro:'max. Zykluszeit',interval:'Intervall'};
 let KLV=[],WXV=[],MUV=[];
-function srcSelect(cur,i){const opt=(v,t)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`;
- let h=`<select style="width:190px" onchange="ed[${i}].src=this.value">`+opt('','MQTT / REST');
+const IOBM=[['auto','automatisch'],['value','als Zahl'],['text','als Text'],['status','Zustand (true = ok)'],['invert','Zustand umgekehrt (true = Fehler)']];
+function srcSelect(cur,i){const v=ed[i],isI=v.iob!==undefined;if(isI)cur='@iob';const opt=(v,t)=>`<option value="${esc(v)}" ${v===cur?'selected':''}>${esc(t)}</option>`;
+ let h=`<select style="width:190px" onchange="srcSet(${i},this.value)">`+opt('','MQTT / REST')+opt('@iob','ioBroker-Datenpunkt …');
  if(RACK.length)h+='<optgroup label="Rack-Sensoren">'+RACK.map(v=>opt(v.type,v.label)).join('')+'</optgroup>';
  if(SENS.length)h+='<optgroup label="Feinstaubsensor">'+SENS.map(t=>opt(t,t+(SNAME[t]?' – '+SNAME[t]:''))).join('')+'</optgroup>';
  if(OSMV.length)h+='<optgroup label="openSenseMap">'+OSMV.map(v=>opt(v.type,v.label.replace(/^openSenseMap – /,''))).join('')+'</optgroup>';
@@ -236,15 +237,27 @@ function srcSelect(cur,i){const opt=(v,t)=>`<option value="${esc(v)}" ${v===cur?
  if(WXV.length)h+='<optgroup label="Wetter">'+WXV.map(v=>opt(v.type,v.label.replace(/^.*? – /,''))).join('')+'</optgroup>';
  if(MUV.length)h+='<optgroup label="Müllabfuhr">'+MUV.map(v=>opt(v.type,v.label.replace(/^Müllabfuhr – /,''))).join('')+'</optgroup>';
  const all=[...RACK,...OSMV,...KLV,...WXV,...MUV];
- if(cur&&!SENS.includes(cur)&&!all.some(v=>v.type===cur))h+=`<optgroup label="eingestellt">${opt(cur,cur+' (nicht empfangen)')}</optgroup>`;
- return h+'</select>'}
+ if(cur&&cur!=='@iob'&&!SENS.includes(cur)&&!all.some(v=>v.type===cur))h+=`<optgroup label="eingestellt">${opt(cur,cur+' (nicht empfangen)')}</optgroup>`;
+ h+='</select>';
+ if(isI)h+=`<div class="idrow" style="margin-top:4px;width:190px"><input value="${esc(v.iob)}" placeholder="z. B. 0_userdata.0.pv" title="ioBroker-Datenpunkt" oninput="ed[${i}].iob=this.value.trim()"><button onclick="svPick(${i})" title="im ioBroker-Objektbaum suchen">…</button></div>
+  <select style="width:190px;margin-top:4px" title="wie der Wert gilt" onchange="ed[${i}].iob_mode=this.value">${IOBM.map(([k,t])=>`<option value="${k}" ${(v.iob_mode||'auto')===k?'selected':''}>${t}</option>`).join('')}</select>`;
+ return h}
+function srcSet(i,val){const v=ed[i];if(val==='@iob'){v.src='';if(v.iob===undefined){v.iob='';v.iob_mode=v.type==='state'?'status':'auto'}drawEd();svPick(i)}
+ else{v.src=val;delete v.iob;delete v.iob_mode;drawEd()}asTouch('secSvc')}
+// Datenpunkt suchen: Zahl fuer Balken/Verlauf, sonst beliebig; Einheit und Grenzen uebernehmen
+function svPick(i){const v=ed[i];dpPick({cur:v.iob,type:v.type==='bar'||v.type==='graph'?'number':'',label:'Dienst '+(v.key||(i+1)),q:v.key},d=>{
+ v.iob=d.id;if(!v.key.trim())v.key=(d.name||d.id.split('.').pop()).toLowerCase().replace(/[^a-z0-9_-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,24);
+ if(d.type==='boolean'&&v.type==='state'&&(v.iob_mode||'auto')==='auto')v.iob_mode='status';
+ if(v.type==='text'&&d.unit&&!v.unit)v.unit=d.unit.slice(0,4);
+ if(v.type==='bar'&&typeof d.min==='number'&&typeof d.max==='number'&&d.max>d.min&&v.min===0&&v.max===100){v.min=d.min;v.max=d.max}
+ drawEd();asTouch('secSvc')})}
 async function editStart(){const j=await loadIcons();if(!j)return;
  edP=(j.pages||[]).map(p=>({...p}));while(edP.length<MAXP)edP.push({name:'',on:true});edSec=j.page_sec||15;edTit=j.page_titles!==false;edSep=j.separator??1;edAl=j.align??1;
  try{const v=(await (await fetch('/api/sensor')).json()).values;SENS=v.filter(x=>!x.label).map(x=>x.type);const pre=['osm_','kl_','wx_','muell_'];RACK=v.filter(x=>x.label&&!pre.some(p=>x.type.startsWith(p)));OSMV=v.filter(x=>x.type.startsWith('osm_'));KLV=v.filter(x=>x.type.startsWith('kl_'));
   WXV=v.filter(x=>x.type.startsWith('wx_'));MUV=v.filter(x=>x.type.startsWith('muell_'))}catch(e){SENS=[];RACK=[];OSMV=[];KLV=[];WXV=[];MUV=[]}ed=j.services.map(x=>({...x}));$('svcview').style.display='none';$('svced').style.display='block';$('svcFoot').style.display='';drawEd()}
 function editEnd(){ed=null;clearTimeout(AS.secSvc.t);AS.secSvc.pend=0;$('svced').style.display='none';$('svcFoot').style.display='none';$('svcview').style.display='block'}
 function drawEd(){const names=Object.keys(ICONS);
- let h='<div class="tw"><table class="ed"><tr><th></th><th>Name</th><th>Icon</th><th>Typ</th><th>Seite</th><th>min / Einheit</th><th>max / Stellen</th><th>Timeout s</th><th title="leer = Werte kommen per MQTT/REST">Quelle</th><th></th></tr>';
+ let h='<div class="tw"><table class="ed"><tr><th></th><th>Name</th><th>Icon</th><th>Typ</th><th>Seite</th><th>min / Einheit</th><th>max / Stellen</th><th>Timeout s</th><th title="MQTT/REST = Werte kommen von außen, sonst Sensor oder ioBroker-Datenpunkt">Quelle</th><th></th></tr>';
  ed.forEach((v,i)=>{h+=`<tr><td>${icoSvg(v.icon,28)}</td>
   <td><input value="${esc(v.key)}" oninput="ed[${i}].key=this.value" placeholder="z.B. pv"></td>
   <td><select onchange="ed[${i}].icon=this.value;drawEd()">${names.map(n=>`<option ${n===v.icon?'selected':''}>${n}</option>`).join('')}</select></td>
@@ -261,7 +274,8 @@ function drawEd(){const names=Object.keys(ICONS);
   <button onclick="ed.splice(${i},1);drawEd();asTouch('secSvc')">✕</button></td></tr>`});
  h+=`</table></div><datalist id="unitlist"><option value="°"><option value="°C"><option value="%"><option value="W"><option value="kW"><option value="µg"><option value="hPa"></datalist>
  <p class="muted">Eigene Icons zeichnest du unter <a href="/settings" style="color:var(--dim)">Einstellungen → Icons</a>.</p>
- <p class="muted">Quelle: Messwert vom Feinstaub- oder Rack-Sensor (z. B. SDS_P2 = PM2,5), leer = Werte per MQTT/REST.${SENS.length?'':' Noch keine Sensordaten empfangen – siehe Einstellungen → Feinstaubsensor.'}</p>
+ <p class="muted">Quelle: Messwert vom Feinstaub- oder Rack-Sensor (z. B. SDS_P2 = PM2,5), ein <b>ioBroker-Datenpunkt</b> (mit „…“ im Objektbaum suchen) oder MQTT/REST.${SENS.length?'':' Noch keine Sensordaten empfangen – siehe Einstellungen → Feinstaubsensor.'}
+ ${st&&st.iob?(st.iob.adapter?' ioBroker-Adapter: <span style="color:var(--ok)">verbunden</span>.':' ioBroker-Adapter: <span style="color:var(--warn)">nicht verbunden</span> – Display im Adapter esp32-4848s040 (ab 0.4.0) eintragen.'):''}</p>
  <p class="muted">Timeout 0 = nie veraltet. <b>Verlauf</b>: die Werte der letzten 15 min … 24 h als kleine Säulen (neuester rechts); min = max (z. B. 0 / 0) = Skala passt sich an. Der Verlauf liegt nur im RAM und beginnt nach einem Neustart neu.</p>
  <h2 style="margin:14px 0 6px">Seiten der Übersicht</h2>
  <div class="tw"><table class="ed"><tr><th style="width:44px">an</th><th>Seite</th><th>Name (kurz eingeblendet)</th><th>Dienste</th><th>Feldbreite</th></tr>
@@ -281,6 +295,7 @@ function mv(i,d){const t=ed[i];ed[i]=ed[i+d];ed[i+d]=t;drawEd();asTouch('secSvc'
 function addSvc(){const last=ed.length?ed[ed.length-1].page||1:1;ed.push({key:'',icon:'unknown',type:'state',min:0,max:100,timeout:300,dec:-1,unit:'',page:last});drawEd()}
 async function saveSvc(){if(!ed)return'skip';
  if(ed.some(v=>!v.key.trim()))return{ok:false,wait:true,msg:'Namen eintragen – dann wird gespeichert'};
+ if(ed.some(v=>v.iob!==undefined&&!v.iob))return{ok:false,wait:true,msg:'ioBroker-Datenpunkt eintragen – dann wird gespeichert'};
  return postJ('/api/services',{services:ed,pages:edP,page_sec:edSec,page_titles:edTit,separator:edSep,align:edAl})}
 asReg('secSvc',saveSvc,900);$('svced').addEventListener('change',()=>asTouch('secSvc'));
 async function editDone(){await asFlush('secSvc');if(AS.secSvc.err&&!confirm('Die letzte Änderung ist nicht gespeichert. Trotzdem schließen?'))return;
